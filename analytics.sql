@@ -1,6 +1,6 @@
 -- AWD CRM Analytics tab (2026-11-10). Run once in Supabase -> SQL Editor. Safe to run more than once.
 --
--- 1. site_visits: one row per page view on the AWD website (affordablewebdesigns.vercel.app), sent by a
+-- 1. site_visits: one row per page view on the AWD website (awd-houston.site), sent by a
 --    small script on the site. No names, emails or IP addresses are stored: just the page, where the visitor
 --    came from, a random visitor id kept in their browser, and phone vs computer.
 --    Anyone may ADD a row (the website is public); only admins can READ them.

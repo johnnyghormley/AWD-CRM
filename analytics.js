@@ -1,5 +1,5 @@
 // AWD CRM: Analytics tab (admin only, 2026-11-10).
-// Website: AWD's own visit counter (site_visits, filled by tracking.js on affordablewebdesigns.vercel.app).
+// Website: AWD's own visit counter (site_visits, filled by tracking.js on awd-houston.site).
 // Form requests: the inquiries table ("How did you hear about us?").
 // Google Business Profile + LinkedIn: weekly numbers typed in here (channel_stats), until Google's API is approved.
 (function () {
@@ -175,7 +175,7 @@
       <p class="muted small tab-hint">Website numbers fill in on their own (counting started 2026-11-10). Social post stats come from Buffer daily. Google profile and LinkedIn follower numbers are added once a week below. Admins only.</p>
 
       <section class="card pad an-sec">
-        <div class="an-head"><h3>🌐 Website traffic</h3><a class="small" href="https://affordablewebdesigns.vercel.app" target="_blank" rel="noopener">affordablewebdesigns.vercel.app</a></div>
+        <div class="an-head"><h3>🌐 Website traffic</h3><a class="small" href="https://awd-houston.site" target="_blank" rel="noopener">awd-houston.site</a></div>
         <div class="stats">
           <div class="stat"><span>Visitors</span><b>${fmt(visitorIds.size)}</b></div>
           <div class="stat"><span>Page views</span><b>${fmt(views.length)}</b></div>

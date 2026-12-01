@@ -48,7 +48,7 @@ begin
     'html',
       '<div style="font-family:Arial,sans-serif;font-size:15px;color:#1F2937">' ||
       '<h2 style="margin:0 0 4px">New free design request</h2>' ||
-      '<p style="margin:0 0 14px;color:#6B7280">From the form on affordablewebdesigns.vercel.app. You promised a callback within 1 business day.</p>' ||
+      '<p style="margin:0 0 14px;color:#6B7280">From the form on awd-houston.site. You promised a callback within 1 business day.</p>' ||
       '<table style="border-collapse:collapse">' || row_html || '</table>' ||
       '<p style="margin:18px 0 0"><a href="https://awd-crm.vercel.app/#/inquired" style="background:#FACC15;color:#1F2937;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">Open in the CRM (Inquired)</a></p>' ||
       '</div>'

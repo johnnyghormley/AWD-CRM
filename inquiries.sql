@@ -1,4 +1,4 @@
--- AWD CRM: website inquiries (the "Get your free design" form on affordablewebdesigns.vercel.app).
+-- AWD CRM: website inquiries (the "Get your free design" form on awd-houston.site).
 -- Paste this whole file into Supabase → SQL Editor → New query → Run. Safe to run more than once.
 
 create table if not exists public.inquiries (

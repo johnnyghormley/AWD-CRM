@@ -2,8 +2,8 @@
 // Builds an HTML email (logo, package box, big Pay button), shows a preview, then copies it as rich text and
 // opens a Gmail draft (to + subject filled) from the AWD account. Johnny pastes (Ctrl+V) and sends.
 (() => {
-  const LOGO = "https://affordablewebdesigns.vercel.app/email/awd-logo.png";
-  const SITE = "affordablewebdesigns.vercel.app";
+  const LOGO = "https://awd-houston.site/email/awd-logo.png";
+  const SITE = "awd-houston.site";
   const REVIEW = "https://g.page/r/CQVh4c4poilNEBM/review"; // AWD's Google Business Profile review link
   const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
