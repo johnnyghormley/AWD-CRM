@@ -1756,7 +1756,7 @@
               <button class="btn small">Save</button><button type="button" class="btn ghost small" data-move-cancel="${m.id}">Cancel</button>
             </form>
           </div>`).join("") : `<p class="muted small">No meetings booked.</p>`}
-        ${pastMeets.length ? `<p class="muted small" style="margin-top:8px">Earlier: ${pastMeets.map((m) => `${esc(fmtMeeting(m))} (${m.status === "done" ? "done" : "canceled"})`).join(" · ")}</p>` : ""}`}
+        ${pastMeets.length ? `<p class="muted small" style="margin-top:8px">Earlier: ${pastMeets.map((m) => `${esc(fmtMeeting(m))} (${m.status === "done" ? "done" : "canceled"}${byWho(m) ? `, by ${esc(byWho(m))}` : ""})`).join(" · ")}</p>` : ""}`}
       </section>
 
       ${mErr ? "" : `<section class="card pad meets cbs">
@@ -1776,7 +1776,7 @@
             <div class="meet-btns">${m.google_event_id ? `<span class="muted small" title="Synced with Google Calendar">🗓️ In Google</span>` : `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(gcalLink(m, l))}">+ Google Calendar</a>`}
               <button type="button" class="btn ghost small" data-cb-done="${m.id}">✓ Done</button><button type="button" class="btn ghost small" data-cb-cancel="${m.id}">Cancel</button></div>
           </div>`).join("") : `<p class="muted small">No call back scheduled.</p>`}
-        ${cbPast.length ? `<p class="muted small" style="margin-top:8px">Earlier: ${cbPast.map((m) => `${esc(fmtMeeting(m))} (${m.status === "done" ? "done" : "canceled"})`).join(" · ")}</p>` : ""}
+        ${cbPast.length ? `<p class="muted small" style="margin-top:8px">Earlier: ${cbPast.map((m) => `${esc(fmtMeeting(m))} (${m.status === "done" ? "done" : "canceled"}${byWho(m) ? `, by ${esc(byWho(m))}` : ""})`).join(" · ")}</p>` : ""}
       </section>`}
 
       ${(window.AWD_PAYMENT_LINKS || []).length ? `<section class="card pad pay">
