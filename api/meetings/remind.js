@@ -14,19 +14,16 @@ const crypto = require("crypto");
 const { send, requireAdmin } = require("../_lib");
 const sms = require("../_sms");
 
-// Sending stays OFF until Johnathon approves the exact wording. While off, cron runs only report what they would send.
-const LIVE = false;
+// On since 2026-12-02 (Johnathon gave the wording). Set to false to stop all reminders; cron runs then only report.
+const LIVE = true;
 const TZ = "America/Chicago";
 const KINDS = ["Phone call", "Video call", "In person"];
 const FROM_MIN = 20, TO_MIN = 35;
 
-// {name} = owner's first name, {time} = start time ("3:00 PM"), {link} = video link, {address} = in-person location.
-// PLACEHOLDER wording until Johnathon sends his own. A part in [brackets] is left out when its value is missing.
-const TEMPLATES = {
-  "Phone call": "Hi {name}, it's Johnny with Affordable Web Designs. Friendly reminder: I'll be calling you today at {time}, about 30 minutes from now. Talk soon!",
-  "Video call": "Hi {name}, it's Johnny with Affordable Web Designs. Friendly reminder about our video call today at {time}, about 30 minutes from now.[ Here's the link: {link}] Talk soon!",
-  "In person": "Hi {name}, it's Johnny with Affordable Web Designs. Friendly reminder about our meeting today at {time}[ at {address}], about 30 minutes from now. See you soon!"
-};
+// {name} = owner's first name. Johnathon's own wording (2026-12-02), the same for every meeting type:
+// "Hey, name. Just a friendly reminder that your meeting is in 30 minutes. If you need to reschedule, just text back at this number."
+const WORDING = "Hey {name}. Just a friendly reminder that your meeting is in 30 minutes. If you need to reschedule, just text back at this number.";
+const TEMPLATES = { "Phone call": WORDING, "Video call": WORDING, "In person": WORDING };
 
 const usable = sms.usable;
 function firstName(owner) { // same rule as firstName() in app.js
@@ -39,7 +36,7 @@ function message(m, lead) {
   const vals = { name: firstName(lead.owner_name), time: timeOf(m.starts_at), link: m.meeting_url || "", address: m.kind === "In person" ? (m.location || "") : "" };
   let t = TEMPLATES[m.kind] || TEMPLATES["Phone call"];
   t = t.replace(/\[([^\]]*)\]/g, (_, part) => (/\{(\w+)\}/.test(part) && !vals[part.match(/\{(\w+)\}/)[1]] ? "" : part));
-  if (!vals.name) t = t.replace(/^Hi \{name\}, /, "Hi, ");
+  if (!vals.name) t = t.replace(/^Hey \{name\}\./, "Hey there.");
   return t.replace(/\{(\w+)\}/g, (_, k) => vals[k] || "").replace(/\s{2,}/g, " ").trim();
 }
 
