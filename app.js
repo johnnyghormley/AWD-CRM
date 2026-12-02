@@ -79,6 +79,9 @@
     return !q || LEAD_TEXT.map((k) => l[k]).join(" ").toLowerCase().includes(q) || !!phoneHit(l, LEAD_PHONES, q);
   }
   const usable = (v) => v && !/^(unknown|none|n\/a|not found)$/i.test(String(v).trim());
+  // Who made a note / meeting / call back (author.sql fills created_by from the login: Johnny, Paul, Alex...).
+  const byWho = (x) => (x && x.created_by ? String(x.created_by).replace(/@.*$/, "") : "");
+  const byHtml = (x, pre = "by") => (byWho(x) ? `<span class="by-who">${pre} ${esc(byWho(x))}</span>` : "");
   const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const statusClass = (s) => "st-" + slug(s);
   // Meetings (meetings table, meetings.sql): booked on a lead page, shown there and on the Calendar tab.
@@ -1050,7 +1053,7 @@
     (meets || []).forEach((m) => { const gg = m.kind === GOOGLE; events.push({ day: localDay(m.starts_at), type: isCallback(m) ? "cb" : gg ? "gg" : "meet", lead: m.lead_id,
       name: (m.leads && m.leads.business_name) || (gg ? m.note || "Google event" : "Lead"),
       time: isAllDay(m) ? "All day" : new Date(m.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }), kind: m.kind, done: m.status === "done",
-      sub: isCallback(m) ? ["Call back", m.location, m.note].filter(Boolean).join(" · ") : gg ? ["Google Calendar", m.lead_id && m.note, m.location].filter(Boolean).join(" · ") : [m.kind, `${m.duration_min} min`, m.location, m.meeting_url && "Video link"].filter(Boolean).join(" · "), sort: m.starts_at,
+      sub: isCallback(m) ? ["Call back", m.location, m.note, byWho(m) && "by " + byWho(m)].filter(Boolean).join(" · ") : gg ? ["Google Calendar", m.lead_id && m.note, m.location].filter(Boolean).join(" · ") : [m.kind, `${m.duration_min} min`, m.location, m.meeting_url && "Video link", byWho(m) && "by " + byWho(m)].filter(Boolean).join(" · "), sort: m.starts_at,
       join: !isCallback(m) && m.status === "scheduled" ? m.meeting_url : null }); });
     events.sort((a, b) => a.day.localeCompare(b.day) || (a.type === b.type ? a.sort.localeCompare(b.sort) : a.type === "fu" ? 1 : -1));
     const byDay = {};
@@ -1743,6 +1746,7 @@
             <div><b>${m.kind === GOOGLE ? "🗓️" : MEETING_ICON[m.kind] || "📅"} ${esc(isAllDay(m) ? new Date(m.starts_at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ", all day" : fmtMeeting(m))}</b> · ${m.kind === GOOGLE ? "From Google Calendar" : esc(m.kind)}${isAllDay(m) ? "" : ` · ${m.duration_min} min`}${m.starts_at < nowIso ? ` <span class="pill warn">Past, not marked done</span>` : ""}${m.google_error ? ` <span class="pill warn" title="${esc(m.google_error)}">Not in Google Calendar yet</span>` : ""}
               ${m.location ? `<div class="muted small">${/^https?:\/\//i.test(m.location) ? `<a href="${esc(m.location)}" target="_blank" rel="noopener">${esc(m.location)}</a>` : esc(m.location)}</div>` : ""}
               ${m.note ? `<div class="small">${esc(m.note)}</div>` : ""}
+              ${byWho(m) ? `<div class="muted small">Booked ${byHtml(m)}</div>` : ""}
               ${meetLinkHtml(m)}</div>
             <div class="meet-btns">${m.google_event_id ? `<span class="muted small" title="Synced with Google Calendar">🗓️ In Google</span>` : `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(gcalLink(m, l))}">+ Google Calendar</a>`}
               <button type="button" class="btn ghost small" data-meet-move="${m.id}">Move</button><button type="button" class="btn ghost small" data-meet-done="${m.id}">✓ Done</button><button type="button" class="btn ghost small" data-meet-cancel="${m.id}">Cancel</button></div>
@@ -1767,7 +1771,8 @@
         </form>
         ${cbOpen.length ? cbOpen.map((m) => `<div class="meet cb ${m.starts_at < nowIso ? "late" : ""}">
             <div><b>☎️ ${esc(fmtMeeting(m))}</b>${m.starts_at < nowIso ? ` <span class="pill cb-late">Past, not marked done</span>` : ""}
-              ${m.note ? `<div class="small">${esc(m.note)}</div>` : ""}</div>
+              ${m.note ? `<div class="small">${esc(m.note)}</div>` : ""}
+              ${byWho(m) ? `<div class="muted small">Scheduled ${byHtml(m)}</div>` : ""}</div>
             <div class="meet-btns">${m.google_event_id ? `<span class="muted small" title="Synced with Google Calendar">🗓️ In Google</span>` : `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(gcalLink(m, l))}">+ Google Calendar</a>`}
               <button type="button" class="btn ghost small" data-cb-done="${m.id}">✓ Done</button><button type="button" class="btn ghost small" data-cb-cancel="${m.id}">Cancel</button></div>
           </div>`).join("") : `<p class="muted small">No call back scheduled.</p>`}
@@ -1807,7 +1812,7 @@
         const m = new Date(a.created_at).toLocaleDateString("en-US", { month: "long", year: "numeric" });
         const head = m !== month ? `<div class="tl-month">${(month = m)}</div>` : "";
         return `${head}<div class="tl-item"><div class="tl-ico">${TL_ICON[a.kind] || "•"}</div><div class="tl-body">
-          <div class="tl-top"><b>${esc(a.kind)}</b>${a.outcome ? ` <span class="pill">${esc(a.outcome)}</span>` : ""}<span class="muted small">${fmtTime(a.created_at)}</span></div>
+          <div class="tl-top"><b>${esc(a.kind)}</b>${a.outcome ? ` <span class="pill">${esc(a.outcome)}</span>` : ""}<span class="muted small">${byWho(a) ? `${esc(byWho(a))} · ` : ""}${fmtTime(a.created_at)}</span></div>
           ${a.note ? `<div class="tl-note">${esc(a.note).replace(/\n/g, "<br>")}</div>` : ""}</div></div>`;
       }).join("") + (k === "all" && l.created_at ? `<div class="tl-item tl-created"><div class="tl-ico">✨</div><div class="tl-body"><div class="tl-top"><b>Lead created</b><span class="muted small">${fmtTime(l.created_at)}</span></div></div></div>` : "")
         || `<p class="muted pad">No ${TL_TABS.find(([x]) => x === k)[1].toLowerCase()} yet.</p>`;

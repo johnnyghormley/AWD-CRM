@@ -744,3 +744,6 @@ span.agenda-row { cursor: default; }
 :root[data-theme="dark"] .pill.tier-b { background: var(--s3); color: #AEB8C5; }
 :root[data-theme="dark"] .ind-chip.tier-a.on { background: #16A34A; border-color: #16A34A; color: #fff; }
 :root[data-theme="dark"] .ind-chip.tier-a.on span { background: rgba(255,255,255,.25); color: #fff; }
+
+/* Who made it (author.sql, 2026-12-02) */
+.by-who { font-weight: 600; }
