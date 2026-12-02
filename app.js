@@ -615,7 +615,7 @@
     const overdue = l.follow_up_date && l.follow_up_date < today() && !CLOSED.includes(l.call_status);
     return `<a class="row" href="#/lead/${l.id}">
       <div class="row-main">
-        <b>${esc(l.business_name)}</b>
+        <b>${tierPill(l)}${esc(l.business_name)}</b>
         <span class="muted">${esc([l.owner_name, l.trade, l.city].filter(usable).join(" · "))}</span>
       </div>
       <div class="row-side">
@@ -636,7 +636,7 @@
     const late = due && l.follow_up_date < today();
     return `<div class="trow" data-href="#/lead/${l.id}">
       <div class="trow-main">
-        <a class="trow-name" href="#/lead/${l.id}">${esc(l.business_name)}</a>
+        <a class="trow-name" href="#/lead/${l.id}">${tierPill(l)}${esc(l.business_name)}</a>
         <span class="trow-contact">${usable(l.owner_name) ? esc(l.owner_name.split(" (")[0]) : '<span class="no-contact">No contact name</span>'}</span>
         ${missing ? `<span class="trow-missing">Missing: ${esc(missing)}</span>` : ""}
         ${due ? `<span class="due ${late ? "late" : ""}">${late ? "Overdue · " : "Due "}${fmtDate(l.follow_up_date)}</span>` : ""}
@@ -697,6 +697,27 @@
   // Ready and Missing info. Every other tab (Only email, Called, Disqualified, Leads) treats them like any lead.
   const isSpanish = (l) => /\bLanguage:\s*Spanish\b/i.test(l.sources || "");
   const readySpanish = (l) => isSpanish(l) && (isDue(l) || l.call_status === "New") && !hasMeeting(l) && !isOnlyEmail(l);
+  // Home daycare online A / B (2026-12-02, Johnathon: "A list being the daycares with a Facebook or Google profile
+  // or page ... mark them with an A with green ... do not have a Google or Facebook page, mark them B").
+  // Separate from List A/B (no website / has website), which still picks the call script and payment package.
+  // Worked out from the lead's own data, so it follows Abby's research: a Facebook link in the Facebook field (or a
+  // "Facebook page" website), or a Google rating / a Google listing found in Sources or Website notes, makes it A.
+  // A Facebook check that finds a page only needs to write the link into the Facebook field.
+  const isHomeDaycare = (l) => /home daycare|child-care home|family home/i.test(l.trade || "") && !/center/i.test(l.trade || "");
+  const hasFacebook = (l) => /facebook\.com|fb\.com/i.test(l.facebook || "") || /^facebook page/i.test(l.website || "");
+  function hasGoogle(l) {
+    if (usable(l.google_rating)) return true;
+    const t = `${l.sources || ""} ${l.website_notes || ""}`;
+    if (/no google (business )?(listing|profile)|no business listing|google(\/facebook)? (listing|profile) not found/i.test(t)) return false;
+    return /google (listing|business profile|profile)|google maps listing/i.test(t);
+  }
+  const onlineTier = (l) => (isHomeDaycare(l) ? (hasFacebook(l) || hasGoogle(l) ? "A" : "B") : "");
+  const tierPill = (l) => {
+    const t = onlineTier(l);
+    if (!t) return "";
+    const why = t === "A" ? [hasGoogle(l) && "Google", hasFacebook(l) && "Facebook"].filter(Boolean).join(" + ") + " found" : "No Google or Facebook page found";
+    return `<span class="pill tier-${t.toLowerCase()}" title="${why}">${t}</span>`;
+  };
   const TABS = [
     // Follow-ups got their own tab (2026-11-16, Johnathon): English Ready now lists only leads not called yet.
     ["ready", "English Ready", (l) => !isSpanish(l) && isFresh(l) && !isDue(l) && !hasMeeting(l) && !isOnlyEmail(l), "Qualified English leads not called yet. Follow-ups due are on the Follow-ups tab. Leads with a meeting booked aren't listed here."],
@@ -798,12 +819,25 @@
     const [, label, test, hint] = TABS.find(([k]) => k === tab);
     const all = leads.filter(test);
     const ind = INDUSTRY_TABS.includes(tab) ? industryChips(all, tab) : { sel: "", html: "", rows: all };
-    const rows = ind.rows;
+    // Home daycare A / B (2026-12-02): A daycares (Google or Facebook found) go to the top of the list, and when the
+    // list has home daycares a second chip row filters to A or B. The choice is remembered per tab in this browser.
+    let rows = ind.rows, tierHtml = "", tierSel = "";
+    if (INDUSTRY_TABS.includes(tab) && rows.some(isHomeDaycare)) {
+      const nA = rows.filter((l) => onlineTier(l) === "A").length, nB = rows.filter((l) => onlineTier(l) === "B").length;
+      try { tierSel = localStorage.getItem("awd_tier_" + tab) || ""; } catch {}
+      if ((tierSel === "A" && !nA) || (tierSel === "B" && !nB)) tierSel = "";
+      const chip = (v, text, n) => `<button type="button" class="ind-chip tier-chip${v ? " tier-" + v.toLowerCase() : ""}${tierSel === v ? " on" : ""}" data-tier="${v}" aria-pressed="${tierSel === v}">${text} <span>${n}</span></button>`;
+      tierHtml = `<div class="ind-chips tier-chips" role="group" aria-label="Home daycares: Google or Facebook">${chip("", "All", rows.length)}${chip("A", "A · Google or Facebook", nA)}${chip("B", "B · Neither", nB)}</div>`;
+      if (tierSel) rows = rows.filter((l) => onlineTier(l) === tierSel);
+      rows = [...rows].sort((a, b) => (onlineTier(a) === "A" ? 0 : 1) - (onlineTier(b) === "A" ? 0 : 1));
+    }
+    const filtered = ind.sel || tierSel;
     setNavCounts(leads);
     el.innerHTML = `
-      <h2 class="h">${label} <span class="muted">(${ind.sel ? `${rows.length} of ${all.length}` : rows.length})</span></h2>
+      <h2 class="h">${label} <span class="muted">(${filtered ? `${rows.length} of ${all.length}` : rows.length})</span></h2>
       <p class="muted small tab-hint">${hint}</p>
       ${ind.html}
+      ${tierHtml}
       ${tab === "called" ? `
         <h3 class="sub-h">Follow up <span class="muted">(${rows.filter(isFollow).length})</span></h3>
         ${tabList(rows.filter(isFollow), "called", "No follow-ups.")}
@@ -820,7 +854,12 @@
         ${tabList(rows.filter((l) => !isDue(l)), "ready", "No Spanish-speaking leads yet. Abby adds them every night.")}`
       : tabList(rows, tab, tab === "disqualified" ? "No disqualified leads. Use 🚫 Disqualify on a lead's page." : "Nothing here yet.")}`;
     el.querySelectorAll(".trow").forEach((r) => r.addEventListener("click", (e) => { if (!e.target.closest("a, label, input, button")) location.hash = r.dataset.href; }));
-    el.querySelectorAll(".ind-chip").forEach((b) => b.onclick = () => {
+    el.querySelectorAll(".tier-chip").forEach((b) => b.onclick = () => {
+      const v = b.dataset.tier === tierSel ? "" : b.dataset.tier;
+      try { v ? localStorage.setItem("awd_tier_" + tab, v) : localStorage.removeItem("awd_tier_" + tab); } catch {}
+      drawTab(leads, tab);
+    });
+    el.querySelectorAll(".ind-chip:not(.tier-chip)").forEach((b) => b.onclick = () => {
       indSave(tab, b.dataset.ind === ind.sel ? "" : b.dataset.ind);
       drawTab(leads, tab);
     });
@@ -1592,6 +1631,7 @@
         </div>
         <div class="pills">
           <span class="pill ${statusClass(l.call_status)}">${esc(l.call_status)}</span>
+          ${onlineTier(l) ? `<span class="pill tier-${onlineTier(l).toLowerCase()}">Daycare ${onlineTier(l)} · ${onlineTier(l) === "A" ? [hasGoogle(l) && "Google", hasFacebook(l) && "Facebook"].filter(Boolean).join(" + ") + " found" : "no Google or Facebook found"}</span>` : ""}
           ${l.list ? `<span class="pill list">List ${esc(l.list)} · Package ${esc(l.list)}</span>` : ""}
           ${l.lead_status === "Missing Info" ? `<span class="pill warn">Missing: ${esc(l.missing || "info")}</span>` : ""}
           ${onEmailList && !CLOSED.includes(l.call_status) ? `<span class="pill list">📧 Email list${usable(l.owner_email) && l.owner_email_status !== "Inferred" ? "" : " · needs an email"}</span>` : ""}

@@ -732,3 +732,15 @@ details.fold > summary .sub-h { flex: 1; }
 .cal-ev.gg, .agenda-tag.gg { background: #DCFCE7; color: #14532D; }
 span.agenda-row { cursor: default; }
 :root[data-theme="dark"] .cal-ev.gg, :root[data-theme="dark"] .agenda-tag.gg { background: rgba(74,222,128,.16); color: #86EFAC; }
+
+/* Home daycare online A / B (2026-12-02): A = Google or Facebook found (green), B = neither (gray). */
+.pill.tier-a { background: #16A34A; color: #fff; }
+.pill.tier-b { background: #E5E7EB; color: #4B5563; }
+.trow-name .pill.tier-a, .trow-name .pill.tier-b, .row-main b .pill { font-size: 11px; padding: 2px 7px; margin-right: 6px; vertical-align: 1px; }
+.tier-chips { margin-top: 6px; }
+.ind-chip.tier-a.on { background: #16A34A; border-color: #16A34A; color: #fff; }
+.ind-chip.tier-a.on span { background: rgba(255,255,255,.25); color: #fff; }
+:root[data-theme="dark"] .pill.tier-a { background: #16A34A; color: #fff; }
+:root[data-theme="dark"] .pill.tier-b { background: var(--s3); color: #AEB8C5; }
+:root[data-theme="dark"] .ind-chip.tier-a.on { background: #16A34A; border-color: #16A34A; color: #fff; }
+:root[data-theme="dark"] .ind-chip.tier-a.on span { background: rgba(255,255,255,.25); color: #fff; }
