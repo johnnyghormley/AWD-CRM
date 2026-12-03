@@ -51,5 +51,18 @@ window.AWD_PAYMENT_LINKS = [
       "$100 today for your website (referral discount)",
       "$25/month starting next month for hosting, updates and support"
     ]
+  },
+  {
+    "key": "new_website_100",
+    "label": "New Website $100 (no monthly)",
+    "detail": "$100 one time, no monthly fee",
+    "url": "https://buy.stripe.com/dRmaEY1JHfc1csx2B9cV20l",
+    "bank_url": "https://buy.stripe.com/4gM00k3RPgg5649dfNcV20m",
+    "fee_line": "Paying by card adds a 3% card processing fee ($3 today). Pay from your bank account and there's no fee.",
+    "monthly": false,
+    "lines": [
+      "$100 one time for your new website",
+      "No monthly fee"
+    ]
   }
 ];
