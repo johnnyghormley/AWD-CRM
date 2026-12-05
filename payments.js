@@ -64,5 +64,18 @@ window.AWD_PAYMENT_LINKS = [
       "$100 one time for your new website",
       "No monthly fee"
     ]
+  },
+  {
+    "key": "monthly_100",
+    "label": "Monthly Plan $100/month",
+    "detail": "$100/month, first month charged today, cancel anytime",
+    "url": "https://buy.stripe.com/8x2dRaagdfc15050t1cV20n",
+    "bank_url": "https://buy.stripe.com/3cIdRacol0h7649grZcV20o",
+    "fee_line": "Paying by card adds a 3% card processing fee ($3/month). Pay from your bank account and there's no fee.",
+    "monthly": true,
+    "lines": [
+      "$100/month for your website: hosting, updates and support",
+      "First month charged today, then every month. Cancel anytime"
+    ]
   }
 ];
