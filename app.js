@@ -665,11 +665,18 @@
   // Leads with a scheduled meeting stay out of Ready (2026-11-03): the meeting is the next step, not a cold call.
   // Loaded on every page change by route(); a meeting marked done or canceled puts the lead back.
   let meetingLeads = new Set();
+  // Leads that ever had a meeting or call back booked, whatever happened to it (2026-12-05, Johnathon: "When a lead
+  // gets booked a meeting, they should be removed from the English Ready tab"). A missed (done) or canceled meeting
+  // no longer puts a lead back on English Ready, Spanish Ready or Missing info: they've been reached already.
+  let bookedLeads = new Set();
   async function loadMeetingLeads() {
-    const { data, error } = await sb.from("meetings").select("lead_id").eq("status", "scheduled").neq("kind", CALLBACK);
-    meetingLeads = error ? new Set() : new Set((data || []).map((m) => String(m.lead_id)));
+    const { data, error } = await sb.from("meetings").select("lead_id, status, kind").limit(20000);
+    const rows = error ? [] : data || [];
+    meetingLeads = new Set(rows.filter((m) => m.status === "scheduled" && m.kind !== CALLBACK).map((m) => String(m.lead_id)));
+    bookedLeads = new Set(rows.map((m) => String(m.lead_id)));
   }
   const hasMeeting = (l) => meetingLeads.has(String(l.id));
+  const notCalled = (l) => l.call_status === "New" && !bookedLeads.has(String(l.id));
   // Calls logged per lead (activities of kind Call). Loaded with the meetings on every page change.
   let callCounts = new Map();
   async function loadCallCounts() {
@@ -694,12 +701,12 @@
   // Only email (2026-11-03): no owner or business phone, but an email, or called out with an email. They go here instead of Ready / Missing info.
   const hasPhone = (l) => usable(l.owner_phone) || usable(l.business_phone);
   const isOnlyEmail = (l) => (movedToEmail(l) && !hasMeeting(l)) || (usable(l.owner_email) && ((!hasPhone(l) && l.call_status === "New") || (calledOut(l) && !hasMeeting(l))));
-  const isFresh = (l) => l.lead_status !== "Missing Info" && l.call_status === "New" && !isOnlyEmail(l);
+  const isFresh = (l) => l.lead_status !== "Missing Info" && notCalled(l) && !isOnlyEmail(l);
   // Spanish-speaking leads (2026-11-12): Abby tags them "Language: Spanish" in Sources (crm_push.py adds it for rows
   // from her Spanish CSVs). They're called by the bilingual employee, so they get their own tab and stay out of
   // Ready and Missing info. Every other tab (Only email, Called, Disqualified, Leads) treats them like any lead.
   const isSpanish = (l) => /\bLanguage:\s*Spanish\b/i.test(l.sources || "");
-  const readySpanish = (l) => isSpanish(l) && (isDue(l) || l.call_status === "New") && !hasMeeting(l) && !isOnlyEmail(l);
+  const readySpanish = (l) => isSpanish(l) && (isDue(l) || notCalled(l)) && !hasMeeting(l) && !isOnlyEmail(l);
   // Home daycare online A / B (2026-12-02, Johnathon: "A list being the daycares with a Facebook or Google profile
   // or page ... mark them with an A with green ... do not have a Google or Facebook page, mark them B").
   // Separate from List A/B (no website / has website), which still picks the call script and payment package.
@@ -723,10 +730,10 @@
   };
   const TABS = [
     // Follow-ups got their own tab (2026-11-16, Johnathon): English Ready now lists only leads not called yet.
-    ["ready", "English Ready", (l) => !isSpanish(l) && isFresh(l) && !isDue(l) && !hasMeeting(l) && !isOnlyEmail(l), "Qualified English leads not called yet. Follow-ups due are on the Follow-ups tab. Leads with a meeting booked aren't listed here."],
+    ["ready", "English Ready", (l) => !isSpanish(l) && isFresh(l) && !isDue(l) && !hasMeeting(l) && !isOnlyEmail(l), "Qualified English leads not called yet. Follow-ups due are on the Follow-ups tab. Leads that have had a meeting or call back booked aren't listed here, even if it was missed or canceled."],
     ["followups", "Follow-ups", (l) => !isSpanish(l) && isDue(l) && !hasMeeting(l) && !isOnlyEmail(l), "English leads with a follow-up due today, plus overdue ones. Spanish follow-ups stay on Spanish Ready. Leads with a meeting booked, or called 3 times and reachable by email, aren't listed here."],
     ["spanish", "Spanish Ready", readySpanish, "Spanish-speaking leads for the bilingual caller: follow-ups due today (and overdue ones), then leads not called yet (an amber Missing tag means only the company's phone was found). Leads with a meeting booked, or called 3 times and reachable by email, aren't listed here."],
-    ["missing", "Missing info", (l) => !isSpanish(l) && l.lead_status === "Missing Info" && l.call_status === "New" && !isOnlyEmail(l), "Not called yet, still missing some info (for example, only the company's phone, no owner phone)."],
+    ["missing", "Missing info", (l) => !isSpanish(l) && l.lead_status === "Missing Info" && notCalled(l) && !isOnlyEmail(l), "Not called yet, still missing some info (for example, only the company's phone, no owner phone)."],
     ["onlyemail", "Only email", isOnlyEmail, "Leads with an email but no phone number, plus leads called 3 times that have an email, plus leads you moved here with Move to email list. They get the weekly Gmail email (Campaigns-Email) instead of calls. Ones with no email yet wait here while Claude looks for one."],
     ["called", "Called", (l) => l.call_status !== "New" && !isDq(l) && l.call_status !== "Not Interested", "Everyone you've called. Check Follow up to move a lead into the Follow up list. Not interested leads are on the Not interested tab."],
     // Not interested (2026-11-22, Johnathon): leads who said no (on a call, or in reply to a text or email; Ray sorts the replies).
@@ -1021,7 +1028,7 @@
     if (error) return fail(error);
     const open = (l) => !CLOSED.includes(l.call_status);
     const due = leads.filter((l) => open(l) && l.follow_up_date && l.follow_up_date <= today() && !isOnlyEmail(l));
-    const fresh = leads.filter((l) => l.call_status === "New" && !hasMeeting(l) && !isOnlyEmail(l)); // to call: no meeting booked, has a phone
+    const fresh = leads.filter((l) => notCalled(l) && !hasMeeting(l) && !isOnlyEmail(l)); // to call: no meeting booked, has a phone
     const count = (s) => leads.filter((l) => l.call_status === s).length;
     setNavCounts(leads);
     app.innerHTML = `
@@ -1843,6 +1850,7 @@
         const btn = meetForm.querySelector("button.btn"); btn.disabled = true; btn.textContent = "Booking…";
         const { error: e1 } = await sb.from("meetings").insert(m);
         if (e1) { btn.disabled = false; btn.textContent = "Book meeting"; return fail(e1); }
+        if (l.call_status === "New") await sb.from("leads").update({ call_status: "Called" }).eq("id", id); // booked = reached (2026-12-05)
         await sb.from("activities").insert({ lead_id: id, kind: "Note", note: `Meeting booked: ${fmtMeeting(m)}, ${m.kind}, ${m.duration_min} min${m.location ? ` (${m.location})` : ""}${m.note ? `\n${m.note}` : ""}` });
         toast(`Meeting booked for ${fmtMeeting(m)}`); leadView(id);
       };
@@ -1891,7 +1899,7 @@
         const { error: e1 } = await sb.from("meetings").insert(m);
         if (e1) return fail(e1);
         const next = `Call back ${fmtMeeting(m)}`;
-        const { error: e2 } = await sb.from("leads").update({ follow_up_date: f.get("date"), next_step: next }).eq("id", id);
+        const { error: e2 } = await sb.from("leads").update({ follow_up_date: f.get("date"), next_step: next, ...(l.call_status === "New" ? { call_status: CALLBACK } : {}) }).eq("id", id);
         if (e2) return fail(e2);
         await sb.from("activities").insert({ lead_id: id, kind: "Note", note: `Callback scheduled: ${fmtMeeting(m)}${m.note ? `\n${m.note}` : ""}` });
         toast(`Call back scheduled for ${fmtMeeting(m)}`); leadView(id);
