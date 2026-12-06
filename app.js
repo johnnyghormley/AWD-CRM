@@ -1742,6 +1742,13 @@
 
       <section class="card timeline">
         <div class="tl-tabs" role="tablist">${TL_TABS.map(([k, t]) => `<button type="button" role="tab" data-tl="${k}">${t} <span>${(acts || []).filter((a) => tlKind(a, k)).length}</span></button>`).join("")}</div>
+        <div class="tl-add">
+          <button type="button" class="btn ghost small" id="tl-add-btn">＋ Add note</button>
+          <form id="tl-add-form" class="tl-edit-form" hidden>
+            <label class="small">New note<textarea name="note" rows="3" placeholder="Write a note about ${esc(l.business_name)}"></textarea></label>
+            <div class="tl-edit-btns"><button type="submit" class="btn small">Save note</button><button type="button" class="btn ghost small" id="tl-add-cancel">Cancel</button></div>
+          </form>
+        </div>
         <div id="tl"></div>
       </section>
       </div>
@@ -1848,6 +1855,19 @@
     };
     app.querySelectorAll("[data-tl]").forEach((b) => b.onclick = () => drawTimeline(b.dataset.tl));
     drawTimeline("all");
+    // ＋ Add note right on the timeline (2026-12-06): saves a Note activity; doesn't change the lead's status.
+    const noteAddBtn = document.getElementById("tl-add-btn"), noteAddForm = document.getElementById("tl-add-form");
+    noteAddBtn.onclick = () => { noteAddBtn.hidden = true; noteAddForm.hidden = false; noteAddForm.elements.note.focus(); };
+    document.getElementById("tl-add-cancel").onclick = () => { noteAddForm.reset(); noteAddForm.hidden = true; noteAddBtn.hidden = false; };
+    noteAddForm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const note = noteAddForm.elements.note.value.trim();
+      if (!note) return toast("Write the note first");
+      noteAddForm.querySelector('[type="submit"]').disabled = true;
+      const { error: ne } = await sb.from("activities").insert({ lead_id: id, kind: "Note", note });
+      if (ne) { noteAddForm.querySelector('[type="submit"]').disabled = false; return fail(ne); }
+      toast("Note added"); leadView(id);
+    };
     // Edit button on a note or call: swap the entry for a small form (note text, and the outcome for a call).
     document.getElementById("tl").onclick = (e) => {
       const eb = e.target.closest("[data-edit-act]"); if (!eb) return;

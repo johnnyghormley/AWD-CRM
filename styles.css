@@ -762,3 +762,5 @@ span.agenda-row { cursor: default; }
 .tl-edit-form textarea, .tl-edit-form select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; }
 .tl-edit-btns { display: flex; gap: 8px; }
 .tl-edit-btns .btn { width: auto; }
+.tl-add { margin: 10px 16px 4px; }
+.tl-add .btn { width: auto; }
