@@ -60,7 +60,7 @@ window.DexRunner = (() => {
     const open = reqs.filter((r) => r.status !== "done");
     return [
       [Date.now(), "SYS", `design index loaded · ${s.total} designs`],
-      [Date.now(), "SYS", `studio · one-page sites · bay area houston`],
+      [Date.now(), "SYS", `studio · multi-page sites · bay area houston`],
       ...recent.map((d) => [d.created_at, "BLD", `${d.business} · ${lbl[d.status] || d.status}${path(d.preview) ? " · " + path(d.preview) : ""}`]),
       ...open.slice(0, 4).map((r) => [r.created_at, r.status === "build_failed" ? "ALRT" : "QUE", `${r.business} · ${r.status === "build_failed" ? "build didn't finish" : r.status === "in_progress" ? "building now" : r.status === "build_requested" ? "build requested" : "queued"}`]),
       [Date.now(), "PIPE", `${s.unsent} not sent · ${s.sent} sent · ${s.won} approved · ${s.live} live`],

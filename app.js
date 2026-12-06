@@ -21,7 +21,7 @@
   const KINDS = ["Call", "Text", "Email", "Design sent", "Note"];
   // Lead page activity timeline: filter tabs and icons per activity kind.
   const TL_TABS = [["all", "All"], ["Call", "Calls"], ["Note", "Notes"], ["Email", "Emails"], ["Text", "Texts"], ["Design sent", "Designs"]];
-  const TL_ICON = { Call: "📞", Note: "📝", Email: "✉️", Text: "💬", "Design sent": "🎨" };
+  const TL_ICON = { Call: "📞", Note: "📝", Email: "✉️", Text: "💬", "Design sent": "🎨", SEO: "🔎" };
   const tlKind = (a, k) => k === "all" || a.kind === k;
   const DNC_REASON = "Asked not to be called again";
   // "Does not speak English" is only a choice in the Log a call form: saving it disqualifies the lead (it's never stored as a status).
@@ -1618,6 +1618,18 @@
         ${live ? `<p class="small">Live: <a href="${esc(live)}" target="_blank" rel="noopener">${esc(live.replace(/^https?:\/\/(www\.)?/, ""))}</a></p>` : ""}
       </div>`;
     }).join("");
+    // Tailored SEO by Dex SEO (2026-12-06): asked for with the button below; dex_watcher.py runs it and logs SEO activities.
+    const seoLast = (acts || []).find((a) => a.kind === "SEO");
+    const seoState = !seoLast ? "" : /^SEO requested/.test(seoLast.note || "") ? "queued" : /^SEO started/.test(seoLast.note || "") ? "running" : /^SEO done/.test(seoLast.note || "") ? "done" : "failed";
+    const seoPrev = (built.find((d) => /^https?:\/\//i.test(d.preview || "")) || {}).preview || "";
+    const seoHtml = !isAdmin() || !built.length ? "" : `<div class="dex-seo">
+        <h4>🔎 Tailored SEO</h4>
+        ${seoState === "queued" ? `<p><b>Queued for Dex SEO</b> since ${fmtTime(seoLast.created_at)}. It starts within about 5 minutes (while your computer is on).</p>`
+          : seoState === "running" ? `<p><b>Dex SEO is working on it</b> (started ${fmtTime(seoLast.created_at)}).</p>`
+          : seoState === "done" ? `<p><span class="pill">SEO done</span> <span class="muted small">${fmtTime(seoLast.created_at)}</span></p><p class="small">${esc((seoLast.note || "").replace(/^SEO done:?\s*/, ""))}</p>`
+          : seoState === "failed" ? `<p><b>SEO didn't finish</b> (${fmtTime(seoLast.created_at)}). You can try again.</p>` : `<p class="muted small">Once they're ready to move forward (payment link sent), Dex SEO tailors the site for Google: keywords for each page, titles, descriptions and business details. It uses credits, so it only runs when you press this.</p>`}
+        ${seoState === "queued" || seoState === "running" ? "" : `<button type="button" class="btn${seoState === "done" ? " ghost" : ""}" id="seo-btn">${seoState === "done" ? "Redo tailored SEO" : seoState === "failed" ? "Try SEO again" : "Design tailored SEO"}</button>`}
+      </div>`;
     const lastMove = (acts || []).find((a) => a.outcome === TO_EMAIL || a.outcome === TO_CALLS);
     const onEmailList = !!lastMove && lastMove.outcome === TO_EMAIL;
     const phones = [[l.owner_phone, `Call ${usable(l.owner_name) ? l.owner_name.split(" (")[0] : "owner"}`], [l.business_phone, "Call business"]].filter(([p]) => usable(p));
@@ -1801,6 +1813,7 @@
       <section class="card pad dex">
         <h3>🎨 Free design by Dex</h3>
         ${builtHtml}
+        ${seoHtml}
         ${dexOpen
           ? `<p><b>${dexOpen.status === "in_progress" ? "Dex is building it" : dexOpen.status === "build_requested" ? "Build requested" : dexOpen.status === "build_failed" ? "Build didn't finish" : "Queued for Dex"}</b> since ${fmtTime(dexOpen.created_at)}.${isAdmin() ? ` Tell Claude “Dex, check the queue” to start it. Track it in <a href="#/designs">Designs</a>.` : ` Johnny will start it.`}</p>`
           : `${dexDone && !built.length ? `<p class="muted small">Dex already built one (requested ${fmtTime(dexDone.created_at)}).${isAdmin() ? ` See <a href="#/designs">Designs</a>.` : ""}</p>` : ""}
@@ -1923,6 +1936,20 @@
     document.querySelectorAll(".dex [data-copy]").forEach((b) => (b.onclick = async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); toast("Preview link copied"); } catch { prompt("Copy the preview link:", b.dataset.copy); }
     }));
+    // ---------- Design tailored SEO: log an "SEO requested" activity; dex_watcher.py starts Dex SEO for it ----------
+    const seoBtn = document.getElementById("seo-btn");
+    if (seoBtn) seoBtn.onclick = async () => {
+      if (!confirm(`Have Dex SEO do tailored SEO on ${l.business_name}'s site?
+
+This uses credits, so do it once they're ready to move forward.`)) return;
+      seoBtn.disabled = true;
+      // Re-check so a second tap (or another device) can't queue it twice.
+      const { data: last } = await sb.from("activities").select("note").eq("lead_id", id).eq("kind", "SEO").order("created_at", { ascending: false }).limit(1);
+      if (last && last[0] && /^SEO (requested|started)/.test(last[0].note || "")) { toast("Already queued for Dex SEO"); return leadView(id); }
+      const { error: e1 } = await sb.from("activities").insert({ lead_id: id, kind: "SEO", note: `SEO requested: ${seoPrev}` });
+      if (e1) { seoBtn.disabled = false; return fail(e1); }
+      toast("Queued for Dex SEO. It starts within about 5 minutes."); leadView(id);
+    };
     const dexBtn = document.getElementById("dex-btn");
     if (dexBtn) dexBtn.onclick = async () => {
       if (!confirm(`Have Dex build a free website design for ${l.business_name}?`)) return;
