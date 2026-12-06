@@ -753,3 +753,12 @@ span.agenda-row { cursor: default; }
 .dex-seo h4 { margin: 0 0 6px; font-size: 14px; }
 .dex-seo p { margin: 4px 0 8px; }
 :root[data-theme="dark"] .dex-seo { border-color: var(--line); }
+
+/* Edit a logged note or call (2026-12-06) */
+.tl-edit { background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; border-radius: 4px; }
+.tl-edit:hover { background: var(--line); color: inherit; }
+.tl-edit-form { display: grid; gap: 8px; }
+.tl-edit-form label { display: grid; gap: 4px; }
+.tl-edit-form textarea, .tl-edit-form select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; }
+.tl-edit-btns { display: flex; gap: 8px; }
+.tl-edit-btns .btn { width: auto; }

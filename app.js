@@ -1824,21 +1824,59 @@
       </div>`;
 
     // ---------- activity timeline (filter tabs, grouped by month, newest first) ----------
+    // Edit a logged note or call (2026-12-06). Admin can edit any; an employee only the ones they logged.
+    const sess = await session();
+    const myEmail = ((sess && sess.user && sess.user.email) || "").toLowerCase();
+    let myName = "";
+    try { const { data: me } = await sb.from("crm_users").select("name").eq("user_id", sess.user.id).maybeSingle(); myName = ((me && me.name) || "").trim().toLowerCase(); } catch (e) { /* email check still works */ }
+    const canEdit = (a) => (a.kind === "Note" || a.kind === "Call") &&
+      (isAdmin() || (!!a.created_by && [myEmail, myName].includes(String(a.created_by).trim().toLowerCase())));
+    let tlTab = "all";
     const drawTimeline = (k) => {
+      tlTab = k;
       app.querySelectorAll("[data-tl]").forEach((b) => b.classList.toggle("on", b.dataset.tl === k));
       const items = (acts || []).filter((a) => tlKind(a, k));
       let month = "";
       document.getElementById("tl").innerHTML = items.map((a) => {
         const m = new Date(a.created_at).toLocaleDateString("en-US", { month: "long", year: "numeric" });
         const head = m !== month ? `<div class="tl-month">${(month = m)}</div>` : "";
-        return `${head}<div class="tl-item"><div class="tl-ico">${TL_ICON[a.kind] || "•"}</div><div class="tl-body">
-          <div class="tl-top"><b>${esc(a.kind)}</b>${a.outcome ? ` <span class="pill">${esc(a.outcome)}</span>` : ""}<span class="muted small">${byWho(a) ? `${esc(byWho(a))} · ` : ""}${fmtTime(a.created_at)}</span></div>
+        return `${head}<div class="tl-item" data-act="${a.id}"><div class="tl-ico">${TL_ICON[a.kind] || "•"}</div><div class="tl-body">
+          <div class="tl-top"><b>${esc(a.kind)}</b>${a.outcome ? ` <span class="pill">${esc(a.outcome)}</span>` : ""}<span class="muted small">${byWho(a) ? `${esc(byWho(a))} · ` : ""}${fmtTime(a.created_at)}</span>${canEdit(a) ? `<button type="button" class="tl-edit" data-edit-act="${a.id}" aria-label="Edit this ${a.kind.toLowerCase()}">✏️ Edit</button>` : ""}</div>
           ${a.note ? `<div class="tl-note">${esc(a.note).replace(/\n/g, "<br>")}</div>` : ""}</div></div>`;
       }).join("") + (k === "all" && l.created_at ? `<div class="tl-item tl-created"><div class="tl-ico">✨</div><div class="tl-body"><div class="tl-top"><b>Lead created</b><span class="muted small">${fmtTime(l.created_at)}</span></div></div></div>` : "")
         || `<p class="muted pad">No ${TL_TABS.find(([x]) => x === k)[1].toLowerCase()} yet.</p>`;
     };
     app.querySelectorAll("[data-tl]").forEach((b) => b.onclick = () => drawTimeline(b.dataset.tl));
     drawTimeline("all");
+    // Edit button on a note or call: swap the entry for a small form (note text, and the outcome for a call).
+    document.getElementById("tl").onclick = (e) => {
+      const eb = e.target.closest("[data-edit-act]"); if (!eb) return;
+      const a = (acts || []).find((x) => x.id === eb.dataset.editAct); if (!a || !canEdit(a)) return;
+      const body = eb.closest(".tl-body");
+      const outs = [...new Set([...OUTCOMES, ...CALL_OUTCOMES, a.outcome || ""])];
+      body.innerHTML = `<form class="tl-edit-form">
+        <div class="tl-top"><b>Edit ${esc(a.kind.toLowerCase())}</b><span class="muted small">${byWho(a) ? `${esc(byWho(a))} · ` : ""}${fmtTime(a.created_at)}</span></div>
+        ${a.kind === "Call" ? `<label class="small">Outcome<select name="outcome">${outs.map((o) => `<option value="${esc(o)}"${o === (a.outcome || "") ? " selected" : ""}>${esc(o) || "—"}</option>`).join("")}</select></label>` : ""}
+        <label class="small">${a.kind === "Call" ? "Call notes" : "Note"}<textarea name="note" rows="4">${esc(a.note || "")}</textarea></label>
+        <div class="tl-edit-btns"><button type="submit" class="btn small">Save</button><button type="button" class="btn ghost small" data-edit-cancel>Cancel</button></div>
+      </form>`;
+      const f = body.querySelector("form");
+      f.elements.note.focus();
+      f.querySelector("[data-edit-cancel]").onclick = () => drawTimeline(tlTab);
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const note = f.elements.note.value.trim();
+        const patch = { note: note || null };
+        if (a.kind === "Call") patch.outcome = f.elements.outcome.value || null;
+        if (a.kind === "Note" && !note) return toast("A note can't be empty");
+        f.querySelector('[type="submit"]').disabled = true;
+        const { error: ue } = await sb.from("activities").update(patch).eq("id", a.id);
+        if (ue) { f.querySelector('[type="submit"]').disabled = false; return fail(ue); }
+        Object.assign(a, patch);
+        toast(a.kind === "Call" ? "Call updated" : "Note updated");
+        drawTimeline(tlTab);
+      };
+    };
     // Quick actions under the name: jump to the matching box.
     app.querySelectorAll("[data-quick]").forEach((b) => b.onclick = () => {
       const q = b.dataset.quick;
