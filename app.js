@@ -1062,7 +1062,10 @@
       time: isAllDay(m) ? "All day" : new Date(m.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }), kind: m.kind, done: m.status === "done",
       sub: isCallback(m) ? ["Call back", m.location, m.note, byWho(m) && "by " + byWho(m)].filter(Boolean).join(" · ") : gg ? ["Google Calendar", m.lead_id && m.note, m.location].filter(Boolean).join(" · ") : [m.kind, `${m.duration_min} min`, m.location, m.meeting_url && "Video link", byWho(m) && "by " + byWho(m)].filter(Boolean).join(" · "), sort: m.starts_at,
       join: !isCallback(m) && m.status === "scheduled" ? m.meeting_url : null }); });
-    events.sort((a, b) => a.day.localeCompare(b.day) || (a.type === b.type ? a.sort.localeCompare(b.sort) : a.type === "fu" ? 1 : -1));
+    // Chronological (2026-12-06, Johnathon): callbacks, meetings and Google events mixed together by start time,
+    // all-day events first in their day. Compared as real times, since starts_at can come back in different offsets.
+    const at = (e) => (e.time === "All day" ? -Infinity : new Date(e.sort).getTime() || 0);
+    events.sort((a, b) => a.day.localeCompare(b.day) || at(a) - at(b));
     const byDay = {};
     events.forEach((e) => (byDay[e.day] = byDay[e.day] || []).push(e));
 
