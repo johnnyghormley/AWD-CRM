@@ -764,3 +764,10 @@ span.agenda-row { cursor: default; }
 .tl-edit-btns .btn { width: auto; }
 .tl-add { margin: 10px 16px 4px; }
 .tl-add .btn { width: auto; }
+
+/* Business card by Dex Cards (2026-12-06), under Tailored SEO */
+.dex-card-imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 8px; }
+.dex-card-imgs a { display: block; text-decoration: none; color: inherit; }
+.dex-card-imgs img { display: block; width: 100%; aspect-ratio: 1125 / 675; object-fit: cover; border-radius: 6px; border: 1px solid #E5EAF0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.dex-card-imgs span { display: block; font-size: 12px; color: var(--muted, #6B7280); margin-top: 3px; text-align: center; }
+:root[data-theme="dark"] .dex-card-imgs img { border-color: var(--line); }

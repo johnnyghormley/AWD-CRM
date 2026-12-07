@@ -21,7 +21,7 @@
   const KINDS = ["Call", "Text", "Email", "Design sent", "Note"];
   // Lead page activity timeline: filter tabs and icons per activity kind.
   const TL_TABS = [["all", "All"], ["Call", "Calls"], ["Note", "Notes"], ["Email", "Emails"], ["Text", "Texts"], ["Design sent", "Designs"]];
-  const TL_ICON = { Call: "📞", Note: "📝", Email: "✉️", Text: "💬", "Design sent": "🎨", SEO: "🔎" };
+  const TL_ICON = { Call: "📞", Note: "📝", Email: "✉️", Text: "💬", "Design sent": "🎨", SEO: "🔎", Card: "🪪" };
   const tlKind = (a, k) => k === "all" || a.kind === k;
   const DNC_REASON = "Asked not to be called again";
   // "Does not speak English" is only a choice in the Log a call form: saving it disqualifies the lead (it's never stored as a status).
@@ -1630,6 +1630,28 @@
           : seoState === "failed" ? `<p><b>SEO didn't finish</b> (${fmtTime(seoLast.created_at)}). You can try again.</p>` : `<p class="muted small">Once they're ready to move forward (payment link sent), Dex SEO tailors the site for Google: keywords for each page, titles, descriptions and business details. It uses credits, so it only runs when you press this.</p>`}
         ${seoState === "queued" || seoState === "running" ? "" : `<button type="button" class="btn${seoState === "done" ? " ghost" : ""}" id="seo-btn">${seoState === "done" ? "Redo tailored SEO" : seoState === "failed" ? "Try SEO again" : "Design tailored SEO"}</button>`}
       </div>`;
+    // Business card by Dex Cards (2026-12-06): asked for with the button below; dex_watcher.py runs it, and
+    // crm_card.py saves the front/back to storage at cards/<slug>/ and logs "Card done".
+    const cardLast = (acts || []).find((a) => a.kind === "Card");
+    const cardState = !cardLast ? "" : /^Card requested/.test(cardLast.note || "") ? "queued" : /^Card started/.test(cardLast.note || "") ? "running" : /^Card done/.test(cardLast.note || "") ? "done" : "failed";
+    const cardDone = (acts || []).find((a) => a.kind === "Card" && /^Card done/.test(a.note || ""));
+    const cardSlug = l.business_name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const cardUrl = {};
+    if (isAdmin() && cardDone) {
+      const paths = ["front", "back"].map((n) => `cards/${cardSlug}/${n}.png`);
+      const { data: signedCards } = await sb.storage.from("designs").createSignedUrls(paths, 3600);
+      (signedCards || []).forEach((r) => { if (r.signedUrl) cardUrl[r.path.split("/").pop().replace(".png", "")] = r.signedUrl; });
+    }
+    const cardImgs = cardUrl.front || cardUrl.back ? `<div class="dex-card-imgs">${["front", "back"].filter((n) => cardUrl[n]).map((n) => `<a href="${esc(cardUrl[n])}" target="_blank" rel="noopener" title="Open the ${n} full size (print-ready, 300 dpi)"><img src="${esc(cardUrl[n])}" alt="Business card ${n} for ${esc(l.business_name)}" loading="lazy"><span>${n === "front" ? "Front" : "Back"}</span></a>`).join("")}</div>` : "";
+    const cardHtml = !isAdmin() || !built.length ? "" : `<div class="dex-seo dex-card">
+        <h4>🪪 Business card</h4>
+        ${cardState === "queued" ? `<p><b>Queued for Dex Cards</b> since ${fmtTime(cardLast.created_at)}. It starts within about 5 minutes (while your computer is on).</p>`
+          : cardState === "running" ? `<p><b>Dex Cards is designing it</b> (started ${fmtTime(cardLast.created_at)}).</p>`
+          : cardState === "failed" ? `<p><b>The card didn't finish</b> (${fmtTime(cardLast.created_at)}). You can try again.</p>` : ""}
+        ${cardDone ? `<p><span class="pill">Card ready</span> <span class="muted small">${fmtTime(cardDone.created_at)}</span></p>${cardImgs}<p class="small">${esc((cardDone.note || "").replace(/^Card done:?\s*/, ""))}</p>`
+          : !cardState ? `<p class="muted small">Dex Cards designs a print-ready business card (front and back) to match their site, with a QR code that opens it.</p>` : ""}
+        ${cardState === "queued" || cardState === "running" ? "" : `<button type="button" class="btn${cardDone ? " ghost" : ""}" id="card-btn">${cardDone ? "Make a new card" : cardState === "failed" ? "Try the card again" : "Generate business card"}</button>`}
+      </div>`;
     const lastMove = (acts || []).find((a) => a.outcome === TO_EMAIL || a.outcome === TO_CALLS);
     const onEmailList = !!lastMove && lastMove.outcome === TO_EMAIL;
     const phones = [[l.owner_phone, `Call ${usable(l.owner_name) ? l.owner_name.split(" (")[0] : "owner"}`], [l.business_phone, "Call business"]].filter(([p]) => usable(p));
@@ -1821,6 +1843,7 @@
         <h3>🎨 Free design by Dex</h3>
         ${builtHtml}
         ${seoHtml}
+        ${cardHtml}
         ${dexOpen
           ? `<p><b>${dexOpen.status === "in_progress" ? "Dex is building it" : dexOpen.status === "build_requested" ? "Build requested" : dexOpen.status === "build_failed" ? "Build didn't finish" : "Queued for Dex"}</b> since ${fmtTime(dexOpen.created_at)}.${isAdmin() ? ` Tell Claude “Dex, check the queue” to start it. Track it in <a href="#/designs">Designs</a>.` : ` Johnny will start it.`}</p>`
           : `${dexDone && !built.length ? `<p class="muted small">Dex already built one (requested ${fmtTime(dexDone.created_at)}).${isAdmin() ? ` See <a href="#/designs">Designs</a>.` : ""}</p>` : ""}
@@ -2007,6 +2030,20 @@ This uses credits, so do it once they're ready to move forward.`)) return;
       const { error: e1 } = await sb.from("activities").insert({ lead_id: id, kind: "SEO", note: `SEO requested: ${seoPrev}` });
       if (e1) { seoBtn.disabled = false; return fail(e1); }
       toast("Queued for Dex SEO. It starts within about 5 minutes."); leadView(id);
+    };
+    // ---------- Generate business card: log a "Card requested" activity; dex_watcher.py starts Dex Cards for it ----------
+    const cardBtn = document.getElementById("card-btn");
+    if (cardBtn) cardBtn.onclick = async () => {
+      if (!confirm(`Have Dex Cards design a business card for ${l.business_name}?
+
+It uses credits, so it only runs when you press this.`)) return;
+      cardBtn.disabled = true;
+      // Re-check so a second tap (or another device) can't queue it twice.
+      const { data: last } = await sb.from("activities").select("note").eq("lead_id", id).eq("kind", "Card").order("created_at", { ascending: false }).limit(1);
+      if (last && last[0] && /^Card (requested|started)/.test(last[0].note || "")) { toast("Already queued for Dex Cards"); return leadView(id); }
+      const { error: e1 } = await sb.from("activities").insert({ lead_id: id, kind: "Card", note: `Card requested: ${seoPrev}` });
+      if (e1) { cardBtn.disabled = false; return fail(e1); }
+      toast("Queued for Dex Cards. It starts within about 5 minutes."); leadView(id);
     };
     const dexBtn = document.getElementById("dex-btn");
     if (dexBtn) dexBtn.onclick = async () => {
