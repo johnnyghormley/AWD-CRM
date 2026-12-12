@@ -2382,7 +2382,7 @@ ${links()}`;
     } catch (e) { err = e; }
     const list = [...people.values()].map((p) => ({ ...p, last: p.thread.length ? p.thread[p.thread.length - 1].at : "" })).filter((p) => p.sent > 0 || p.replied)
       .sort((a, b) => (b.replied - a.replied) || b.last.localeCompare(a.last));
-    const reached = list.filter((p) => p.sent > 0).length, replied = list.filter((p) => p.replied).length;
+    const reached = list.filter((p) => p.sent > 0).length, replied = list.filter((p) => p.replied).length, totalSent = list.reduce((n, p) => n + p.sent, 0);
     const bubble = (m) => `<div class="out-msg ${m.dir === "in" ? "in" : "out"}"><div class="muted small">${m.dir === "in" ? "Them" : "Us"} · ${esc(smsTime(m.at))}${m.note ? ` · ${esc(m.note)}` : ""}</div><div>${esc(m.body)}</div></div>`;
     app.innerHTML = `
       <h2 class="h">Automated Outreach</h2>
@@ -2392,7 +2392,7 @@ ${links()}`;
       .out-thread{padding:6px 14px 12px;display:none}.out-open .out-thread{display:block}.out-msg{max-width:80%;margin:6px 0;padding:6px 10px;border-radius:10px;background:#eef2f7}.out-msg.in{background:#dcfce7;margin-left:auto}.trow[data-out]{cursor:pointer}</style>
       <div class="out-tabs">${OUT_CH.map((c) => `<a href="#/outreach/${c[0]}" class="${c[0] === channel ? "on" : ""}">${c[1]}</a>`).join("")}</div>
       ${err ? `<p class="pill warn">${esc(err.message || String(err))}</p>` : ""}
-      <div class="out-stats"><div><b>${reached}</b>Reached</div><div><b>${replied}</b>Replied</div><div><b>${reached ? Math.round(100 * replied / reached) : 0}%</b>Reply rate</div></div>
+      <div class="out-stats"><div><b>${totalSent.toLocaleString()}</b>${channel === "emails" ? "Emails" : channel === "texts" ? "Texts" : "DMs"} sent</div><div><b>${reached.toLocaleString()}</b>Businesses reached</div><div><b>${replied}</b>Replied</div><div><b>${reached ? Math.round(100 * replied / reached) : 0}%</b>Reply rate</div></div>
       <div class="tlist">${list.map((p) => `<div class="out-row${sel === p.id ? " out-open" : ""}"><div class="trow${p.replied ? " unread" : ""}" data-out="${p.id}">
           <div class="trow-main"><span class="trow-name">${esc(p.name)}${p.replied ? ` <span class="pill text-unread">replied</span>` : ""}</span>
             <span class="trow-contact">${esc(p.owner)}${p.owner ? " · " : ""}${p.sent} sent · last ${esc(p.last ? smsTime(p.last) : "")}</span></div>
