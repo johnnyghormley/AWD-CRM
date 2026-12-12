@@ -940,7 +940,9 @@
   function inquiryRow(q) {
     const site = usable(q.website) ? (/^https?:/i.test(q.website) ? q.website : "https://" + q.website) : "";
     // Text/email replies sorted by Ray (2026-11-22) are already leads: open the lead and mark handled, never add a duplicate.
-    const btns = q.status === "New" && q.lead_id
+    const btns = q.status === "Warm"
+      ? `${q.lead_id ? `<a class="btn small" href="#/lead/${q.lead_id}">Open lead</a>` : ""}<button class="btn ghost small" data-hot="${q.id}">They want a call</button><button class="btn ghost small" data-dismiss="${q.id}">Dismiss</button>`
+      : q.status === "New" && q.lead_id
       ? `<a class="btn small" href="#/lead/${q.lead_id}">Open lead</a><button class="btn ghost small" data-handled="${q.id}">Mark handled</button>`
       : q.status === "New"
       ? `<button class="btn small" data-add="${q.id}">Add to leads</button><button class="btn ghost small" data-dismiss="${q.id}">Dismiss</button>`
@@ -950,22 +952,26 @@
         <span class="trow-name">${esc(q.business)}</span>
         <span class="trow-contact">${esc(q.name)}${usable(q.trade) ? " · " + esc(q.trade) : ""}</span>
         <span class="muted small">${fmtTime(q.created_at)}${usable(q.email) ? ` · <a href="mailto:${esc(q.email)}">${esc(q.email)}</a>` : ""}${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">${esc(q.website)}</a>` : " · No website"}</span>
-        ${/^(Text|Email) reply$/.test(q.source || "") ? `<span class="muted small">From: <b>${esc(q.source)}</b> to our cold ${q.source === "Text reply" ? "text" : "email"}</span>` : usable(q.source) ? `<span class="muted small">Heard about us: <b>${esc(q.source)}</b></span>` : ""}
+        ${/^(Text|Email|Instagram|Facebook|Note) reply$/.test(q.source || "") ? `<span class="muted small">From: <b>${esc(q.source === "Note reply" ? "DM reply" : q.source)}</b> to our cold ${({ "Text reply": "text", "Email reply": "email" })[q.source] || "DM"}</span>` : usable(q.source) ? `<span class="muted small">Heard about us: <b>${esc(q.source)}</b></span>` : ""}
         ${usable(q.message) ? `<span class="inq-msg">“${esc(q.message)}”</span>` : ""}
       </div>
       <div class="trow-extra">${btns}</div>
-      <a class="trow-phone" href="tel:${esc(tel(q.phone))}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>${esc(q.phone)}</a>
+      ${usable(q.phone) ? "" : `<span class="muted small trow-phone">No phone yet</span>`}
+      <a class="trow-phone" ${usable(q.phone) ? "" : "hidden "}href="tel:${esc(tel(q.phone))}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>${esc(q.phone)}</a>
     </div>`;
   }
 
   async function inquiredView() {
     const { data: qs, error } = await sb.from("inquiries").select("*").order("created_at", { ascending: false });
     if (error) return fail(error);
-    const fresh = qs.filter((q) => q.status === "New"), done = qs.filter((q) => q.status !== "New");
+    const fresh = qs.filter((q) => q.status === "New"), warm = qs.filter((q) => q.status === "Warm"), done = qs.filter((q) => q.status !== "New" && q.status !== "Warm");
     app.innerHTML = `
       <h2 class="h">Inquired <span class="muted">(${fresh.length})</span></h2>
       <p class="muted small tab-hint">Requests sent from the "Get your free design" form on the AWD website. Call them, then Add to leads to work them like any other lead.</p>
       <div class="tlist">${fresh.map(inquiryRow).join("") || `<p class="muted pad">No new inquiries yet.</p>`}</div>
+      <h2 class="h">Warm leads <span class="muted">(${warm.length})</span></h2>
+      <p class="muted small tab-hint">Said they'd like to see it, but never gave a time or gave a vague answer ("I don't have time"). They are NOT waiting for a call: no design is built until they book a time. Check back later, don't push.</p>
+      <div class="tlist">${warm.map(inquiryRow).join("") || `<p class="muted pad">No warm leads yet.</p>`}</div>
       ${done.length ? `<h3 class="sub-h">Handled <span class="muted">(${done.length})</span></h3><div class="tlist">${done.map(inquiryRow).join("")}</div>` : ""}`;
     refreshInquiryCount();
     app.querySelectorAll("[data-add]").forEach((b) => b.onclick = async () => {
@@ -984,6 +990,11 @@
       const { error: e2 } = await sb.from("inquiries").update({ status: "Added to leads", lead_id: data.id }).eq("id", q.id);
       if (e2) return fail(e2);
       toast(`${q.business} added to leads`); location.hash = "#/lead/" + data.id;
+    });
+    app.querySelectorAll("[data-hot]").forEach((b) => b.onclick = async () => {
+      const { error: e1 } = await sb.from("inquiries").update({ status: "New" }).eq("id", b.dataset.hot);
+      if (e1) return fail(e1);
+      toast("Moved to Inquired"); inquiredView();
     });
     app.querySelectorAll("[data-handled]").forEach((b) => b.onclick = async () => {
       const { error: e1 } = await sb.from("inquiries").update({ status: "Handled" }).eq("id", b.dataset.handled);
