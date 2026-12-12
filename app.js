@@ -2403,6 +2403,7 @@ ${links()}`;
       .out-thread{padding:6px 14px 12px;display:none}.out-open .out-thread{display:block}.out-msg{max-width:80%;margin:6px 0;padding:6px 10px;border-radius:10px;background:#eef2f7}.out-msg.in{background:#dcfce7;margin-left:auto}.trow[data-out]{cursor:pointer}</style>
       <div class="out-tabs">${OUT_CH.map((c) => `<a href="#/outreach/${c[0]}" class="${c[0] === channel ? "on" : ""}">${c[1]}</a>`).join("")}</div>
       ${err ? `<p class="pill warn">${esc(err.message || String(err))}</p>` : ""}
+      ${channel === "emails" ? `<div id="out-campaign"></div><h3 class="sub-h">Who we emailed and who replied</h3>` : ""}
       <div class="out-stats"><div><b>${totalSent.toLocaleString()}</b>${channel === "emails" ? "Emails" : channel === "texts" ? "Texts" : "DMs"} sent</div><div><b>${reached.toLocaleString()}</b>Businesses reached</div><div><b>${replied}</b>Replied</div><div><b>${reached ? Math.round(100 * replied / reached) : 0}%</b>Reply rate</div></div>
       <div class="tlist">${list.map((p) => `<div class="out-row${sel === p.id ? " out-open" : ""}"><div class="trow${p.replied ? " unread" : ""}" data-out="${p.id}">
           <div class="trow-main"><span class="trow-name">${esc(p.name)}${p.replied ? ` <span class="pill text-unread">replied</span>` : ""}</span>
@@ -2410,6 +2411,9 @@ ${links()}`;
           <div class="trow-extra"><a class="btn ghost small" href="#/lead/${p.id}">Open lead</a></div></div>
           <div class="out-thread">${p.thread.map(bubble).join("")}</div></div>`).join("") || `<p class="muted pad">Nobody has been reached on this channel yet.</p>`}</div>`;
     app.querySelectorAll("[data-out]").forEach((r) => r.onclick = (ev) => { if (ev.target.closest("a")) return; r.parentElement.classList.toggle("out-open"); });
+    // Emails: the original Campaigns-Email page (4 sending inboxes with their health cards, the weekly workflow, Up next) shown right here.
+    const box = document.getElementById("out-campaign");
+    if (box && window.AWDCampaigns) { try { await window.AWDCampaigns.view("/campaigns-email", { sb, app: box, esc, toast, fail, fmtTime, session }); } catch (e) { box.innerHTML = `<p class="pill warn">${esc(e.message || String(e))}</p>`; } }
   }
 
   // ---------- router ----------
