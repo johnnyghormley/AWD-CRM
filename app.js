@@ -277,7 +277,7 @@
   const smsSetup = (fresh) => (!fresh && smsSetupP) || (smsSetupP = smsApi("setup"));
   const SMS_STATUS = { pending: "Sending…", sent: "Sent", delivered: "Delivered ✓", failed: "Failed", received: "" };
   async function refreshTextCount() {
-    const b = nav.querySelector('[data-count="texts"]');
+    const b = nav.querySelector('[data-count="outreach"]');
     if (!b || !isAdmin()) return;
     const { count, error } = await sb.from("sms_messages").select("id", { count: "exact", head: true }).eq("direction", "in").is("read_at", null);
     b.textContent = !error && count ? count : "";
@@ -548,7 +548,7 @@
   // ---------- roles (2026-11-08): admin (Johnathon) vs employee ----------
   // Employees can't see Campaigns-Email, Campaigns-Text, Designs, Deals, Pipeline or Team. The database blocks those tables for them too (roles.sql).
   // (Campaigns-Dad was removed 2026-11-20; Campaigns-Me was renamed Campaigns-Email the same day.)
-  const ADMIN_ROUTE = /^\/(campaigns(-me|-email|-text)?(\/|$)|designs$|deals(\/|$)|pipeline$|team$|analytics$|texts$)/;
+  const ADMIN_ROUTE = /^\/(campaigns(-me|-email|-text)?(\/|$)|outreach(\/|$)|designs$|deals(\/|$)|pipeline$|team$|analytics$|texts$)/;
   let role = null, roleFor = null;
   async function loadRole(s) {
     if (roleFor === s.user.id && role) return role;
@@ -2339,6 +2339,68 @@ ${links()}`;
     }));
   }
 
+  // ---------- Automated Outreach (2026-12-12, Johnathon) ----------
+  // One tab for every automated channel (texts, emails, Facebook, Instagram): who we reached out to, who replied,
+  // and the back-and-forth. Replaces the Texts, Campaigns-Email and Campaigns-Text tabs. Read-only; sending still
+  // happens from the sync scripts and the lead page's 💬 Text box.
+  const OUT_CH = [["texts", "💬 Texts"], ["emails", "✉️ Emails"], ["facebook", "📘 Facebook"], ["instagram", "📸 Instagram"]];
+  async function pageAll(build) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await build().range(from, from + 999);
+      if (error) throw error;
+      out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+    }
+  }
+  async function outreachView(h) {
+    const ch = (h.split("/")[2] || "texts");
+    const channel = OUT_CH.some((c) => c[0] === ch) ? ch : "texts";
+    const sel = (h.split("/")[3] || "");
+    const people = new Map(); // lead_id -> { name, owner, sent, first, last, replied, thread: [{at, dir, body, note}] }
+    const person = (id, l, fallback) => { if (!people.has(id)) people.set(id, { id, name: (l && l.business_name) || fallback || "Lead", owner: (l && l.owner_name) || "", sent: 0, replied: false, thread: [] }); return people.get(id); };
+    const quoted = (t) => { const m = /"([\s\S]*)"\s*$/.exec(t || ""); return m ? m[1] : (t || ""); };
+    let err = null;
+    try {
+      if (channel === "texts") {
+        const msgs = await pageAll(() => sb.from("sms_messages").select("lead_id,direction,body,status,created_at,leads(business_name,owner_name)").not("lead_id", "is", null).order("created_at", { ascending: true }));
+        msgs.forEach((m) => { const p = person(m.lead_id, m.leads); p.thread.push({ at: m.created_at, dir: m.direction === "in" ? "in" : "out", body: m.body, note: m.direction === "out" ? (SMS_STATUS[m.status] || "") : "" }); if (m.direction === "out") p.sent++; else p.replied = true; });
+      } else if (channel === "emails") {
+        const sends = await pageAll(() => sb.from("campaign_sends").select("lead_id,email,step,sent_at,replied_at,bounced_at,unsubscribed_at,leads(business_name,owner_name)").eq("status", "sent").not("lead_id", "is", null).order("sent_at", { ascending: true }));
+        sends.forEach((s) => { const p = person(s.lead_id, s.leads); p.sent++; p.thread.push({ at: s.sent_at, dir: "out", body: `Email #${s.step || 1} to ${s.email}`, note: s.bounced_at ? "Bounced" : "" }); if (s.replied_at) p.replied = true; });
+        const acts = await pageAll(() => sb.from("activities").select("lead_id,note,outcome,created_at").eq("kind", "Email").in("outcome", ["Replied", "Bounced"]).order("created_at", { ascending: true }));
+        acts.forEach((a) => { const p = people.get(a.lead_id); if (p && a.outcome === "Replied") { p.replied = true; p.thread.push({ at: a.created_at, dir: "in", body: a.note || "Replied", note: "" }); } });
+      } else {
+        const label = channel === "facebook" ? "Facebook" : "Instagram";
+        const acts = await pageAll(() => sb.from("activities").select("lead_id,note,outcome,created_at,leads(business_name,owner_name)").eq("kind", "Note").or(`outcome.eq.${label} DM sent,note.ilike.%[ray:${channel}:%`).order("created_at", { ascending: true }));
+        acts.forEach((a) => {
+          const p = person(a.lead_id, a.leads);
+          if (a.outcome === label + " DM sent") { p.sent++; p.thread.push({ at: a.created_at, dir: "out", body: quoted(a.note), note: /AWD Instagram/.test(a.note || "") ? "from @awd.houston" : "" }); }
+          else { p.replied = true; p.thread.push({ at: a.created_at, dir: "in", body: (a.note || "").replace(/\s*\[ray:[^\]]*\]\s*$/, ""), note: "" }); }
+        });
+      }
+    } catch (e) { err = e; }
+    const list = [...people.values()].map((p) => ({ ...p, last: p.thread.length ? p.thread[p.thread.length - 1].at : "" })).filter((p) => p.sent > 0 || p.replied)
+      .sort((a, b) => (b.replied - a.replied) || b.last.localeCompare(a.last));
+    const reached = list.filter((p) => p.sent > 0).length, replied = list.filter((p) => p.replied).length;
+    const bubble = (m) => `<div class="out-msg ${m.dir === "in" ? "in" : "out"}"><div class="muted small">${m.dir === "in" ? "Them" : "Us"} · ${esc(smsTime(m.at))}${m.note ? ` · ${esc(m.note)}` : ""}</div><div>${esc(m.body)}</div></div>`;
+    app.innerHTML = `
+      <h2 class="h">Automated Outreach</h2>
+      <p class="muted small tab-hint">Everyone we've reached out to by text, email, Facebook and Instagram, and who replied. Click a business to see the conversation. Replies are sorted by Ray; the sync scripts do the sending.</p>
+      <style>.out-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.out-tabs a{padding:6px 12px;border:1px solid #d0d7de;border-radius:16px;text-decoration:none;color:inherit}.out-tabs a.on{background:#2563eb;color:#fff;border-color:#2563eb}
+      .out-stats{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 14px}.out-stats div{border:1px solid #d0d7de;border-radius:8px;padding:8px 14px}.out-stats b{font-size:1.3em;display:block}
+      .out-thread{padding:6px 14px 12px;display:none}.out-open .out-thread{display:block}.out-msg{max-width:80%;margin:6px 0;padding:6px 10px;border-radius:10px;background:#eef2f7}.out-msg.in{background:#dcfce7;margin-left:auto}.trow[data-out]{cursor:pointer}</style>
+      <div class="out-tabs">${OUT_CH.map((c) => `<a href="#/outreach/${c[0]}" class="${c[0] === channel ? "on" : ""}">${c[1]}</a>`).join("")}</div>
+      ${err ? `<p class="pill warn">${esc(err.message || String(err))}</p>` : ""}
+      <div class="out-stats"><div><b>${reached}</b>Reached</div><div><b>${replied}</b>Replied</div><div><b>${reached ? Math.round(100 * replied / reached) : 0}%</b>Reply rate</div></div>
+      <div class="tlist">${list.map((p) => `<div class="out-row${sel === p.id ? " out-open" : ""}"><div class="trow${p.replied ? " unread" : ""}" data-out="${p.id}">
+          <div class="trow-main"><span class="trow-name">${esc(p.name)}${p.replied ? ` <span class="pill text-unread">replied</span>` : ""}</span>
+            <span class="trow-contact">${esc(p.owner)}${p.owner ? " · " : ""}${p.sent} sent · last ${esc(p.last ? smsTime(p.last) : "")}</span></div>
+          <div class="trow-extra"><a class="btn ghost small" href="#/lead/${p.id}">Open lead</a></div></div>
+          <div class="out-thread">${p.thread.map(bubble).join("")}</div></div>`).join("") || `<p class="muted pad">Nobody has been reached on this channel yet.</p>`}</div>`;
+    app.querySelectorAll("[data-out]").forEach((r) => r.onclick = (ev) => { if (ev.target.closest("a")) return; r.parentElement.classList.toggle("out-open"); });
+  }
+
   // ---------- router ----------
   async function route() {
     const s = await session();
@@ -2350,9 +2412,9 @@ ${links()}`;
     if (/^(access_token|error)=/.test(h)) { history.replaceState(null, "", "#/"); h = "/"; }
     if (ADMIN_ROUTE.test(h) && !isAdmin()) { toast("That page is for admins only", true); location.hash = "#/"; return; }
     // 2026-11-20: Campaigns-Me is now Campaigns-Email (old links still work); Campaigns-Dad (#/campaigns) was removed.
-    if (/^\/campaigns-me(\/|$)/.test(h)) { location.replace("#" + h.replace(/^\/campaigns-me/, "/campaigns-email")); return; }
-    if (/^\/campaigns(\/|$)/.test(h)) { location.replace("#/campaigns-email"); return; }
-    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + h || (h.startsWith("/lead/") && a.getAttribute("href") === "#/leads") || (h.startsWith("/deals") && a.getAttribute("href") === "#/deals") || (h.startsWith("/campaigns-email/") && a.getAttribute("href") === "#/campaigns-email")));
+    // 2026-12-12: Texts, Campaigns-Email and Campaigns-Text were replaced by Automated Outreach (#/outreach).
+    if (/^\/(campaigns(-me|-email|-text)?|texts)(\/|$)/.test(h)) { location.replace("#/outreach/" + (/text/.test(h) ? "texts" : "emails")); return; }
+    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + h || (h.startsWith("/lead/") && a.getAttribute("href") === "#/leads") || (h.startsWith("/deals") && a.getAttribute("href") === "#/deals") || (h.startsWith("/outreach") && a.getAttribute("href") === "#/outreach/texts")));
     document.body.classList.toggle("full", h === "/designs");
     app.innerHTML = `<p class="muted pad">Loading…</p>`;
     refreshInquiryCount().catch(() => {});
@@ -2367,10 +2429,8 @@ ${links()}`;
       else if (h === "/analytics") await window.AWDAnalytics.view({ sb, app, esc, toast, fail });
       else if (h === "/deals" || h.startsWith("/deals/new/")) await dealsView(h.startsWith("/deals/new/") ? h.slice(11) : null);
       else if (h === "/tasks") await tasksView();
-      else if (h === "/texts") await textsView();
+      else if (h.startsWith("/outreach")) await outreachView(h);
       else if (h === "/designs") designsView();
-      else if (h === "/campaigns-text") await campaignsTextView();
-      else if (/^\/campaigns-email(\/|$)/.test(h)) await window.AWDCampaigns.view(h, { sb, app, esc, toast, fail, fmtTime, session });
       else if (h === "/script") scriptView();
       else if (h === "/team") await teamView();
       else if (h === "/search") await searchView();
