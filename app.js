@@ -299,7 +299,7 @@
     // Text W is his wording too (146 chars + first name: one text for names up to 14 letters, no STOP line).
     const fn = firstName(l.owner_name), hi = fn ? `Hi ${fn}, it's Johnny` : "Hi, it's Johnny";
     return noSite(l.website)
-      ? `${hi} at AWD, I'm a fresh IT grad student from UH. I was on google and saw you don't have a website so I built you one, free. Do you have 10-15min to give it a look?`
+      ? `Hey, this is Johnny. I left you a voicemail. I built y'all a free website to look at. Do you have a moment?` // 2026-12-13 Johnathon: replaces the old "fresh IT grad student from UH" wording
       : `${hi} w/ Affordable Web Designs. Left you a VM. Saw your site and built a fresh, modern version, free. Do you have 10-15min to give it a look?`;
   }
   // Opt-out: a reply that is only STOP / UNSUBSCRIBE / CANCEL / END / QUIT (any case). START or UNSTOP afterwards opts back in.
