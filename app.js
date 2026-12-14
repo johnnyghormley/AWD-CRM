@@ -1762,6 +1762,21 @@
         </dl>
       </section>
 
+      <section class="card pad" id="lc-box">
+        <h3 class="sec-h">Contacts at this company</h3>
+        <p class="muted small">Add more people here, each with their own phone and email. The owner above stays as the main contact.</p>
+        <div id="lc-list" class="muted small">Loading…</div>
+        <button type="button" class="btn ghost" id="lc-add-btn">＋ Add contact</button>
+        <form id="lc-form" class="add-email" hidden>
+          <input name="name" required placeholder="Name" autocomplete="off" aria-label="Contact name">
+          <input name="title" placeholder="Title (optional)" autocomplete="off" aria-label="Title">
+          <input name="phone" type="tel" placeholder="Phone" autocomplete="off" aria-label="Phone">
+          <input name="email" type="email" placeholder="Email" autocomplete="off" aria-label="Email">
+          <button class="btn">Save contact</button>
+          <button type="button" class="btn ghost" id="lc-cancel">Cancel</button>
+        </form>
+      </section>
+
       <details class="card pad" id="edit-box"><summary><b>✏️ Edit contact info</b> <span class="muted small">(name, owner, phone, email, address…)</span></summary>
         <form id="edit">${formHtml(l)}<div class="row-btns"><button class="btn">Save changes</button><button type="button" class="btn danger" id="del">Delete lead</button></div></form>
       </details>
@@ -2191,6 +2206,37 @@ It uses credits, so it only runs when you press this.`)) return;
       await sb.from("leads").update({ next_step: "Call" }).eq("id", id);
       toast(`${l.business_name} is back on the call list`); leadView(id);
     };
+
+    // Extra contacts on this company (2026-12-14, Johnathon). Table lead_contacts (lead_contacts.sql); loads on its own.
+    (async function initContacts() {
+      const list = document.getElementById("lc-list"), form = document.getElementById("lc-form"), addB = document.getElementById("lc-add-btn");
+      if (!list) return;
+      const draw = async () => {
+        const { data, error } = await sb.from("lead_contacts").select("*").eq("lead_id", l.id).order("created_at");
+        if (error) { list.innerHTML = /lead_contacts/.test(error.message || "") ? "Contacts aren't switched on yet: run <b>lead_contacts.sql</b> once in Supabase." : esc(error.message); return; }
+        list.innerHTML = (data || []).length ? data.map((c) => `<div class="lc-row" style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line,#e5e7eb)">
+          <div><b>${esc(c.name)}</b>${usable(c.title) ? ` <span class="muted small">${esc(c.title)}</span>` : ""}
+            <div class="small">${usable(c.phone) ? `<a href="tel:${esc(tel(c.phone))}">📞 ${esc(c.phone)}</a> ` : ""}${usable(c.email) ? `<a href="mailto:${esc(c.email)}">✉ ${esc(c.email)}</a>` : ""}</div></div>
+          <button type="button" class="callbox-x" data-lc-del="${esc(c.id)}" aria-label="Remove ${esc(c.name)}" title="Remove this contact">×</button></div>`).join("") : "No extra contacts yet.";
+        list.querySelectorAll("[data-lc-del]").forEach((b) => b.onclick = async () => {
+          if (!confirm("Remove this contact?")) return;
+          const { error: e } = await sb.from("lead_contacts").delete().eq("id", b.dataset.lcDel);
+          if (e) return fail(e); toast("Contact removed"); draw();
+        });
+      };
+      addB.onclick = () => { form.hidden = false; addB.hidden = true; form.elements.name.focus(); };
+      document.getElementById("lc-cancel").onclick = () => { form.hidden = true; addB.hidden = false; form.reset(); };
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = form.elements, row = { lead_id: l.id, name: f.name.value.trim(), title: f.title.value.trim() || null, phone: f.phone.value.trim() || null, email: f.email.value.trim() || null };
+        if (!row.name) return;
+        const { error: e } = await sb.from("lead_contacts").insert(row);
+        if (e) return fail(e);
+        await sb.from("activities").insert({ lead_id: l.id, kind: "Note", note: `Contact added: ${row.name}${row.title ? " (" + row.title + ")" : ""}${row.phone ? ", " + row.phone : ""}${row.email ? ", " + row.email : ""}` });
+        toast("Contact added"); form.reset(); form.hidden = true; addB.hidden = false; draw();
+      };
+      draw();
+    })();
 
     const addBtn = document.getElementById("add-email-btn"), addForm = document.getElementById("add-email");
     if (addBtn && addForm) {
