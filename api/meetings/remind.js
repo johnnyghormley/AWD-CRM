@@ -1,5 +1,5 @@
 // /api/meetings/remind: 30-minute meeting reminder texts (2026-12-02, Johnathon: "Whenever a meeting is booked, send out a
-// friendly reminder to that lead that their meeting is in 30 minutes").
+// friendly reminder to that lead that their call is in 30 minutes").
 //
 // Called every 5 minutes by a Supabase pg_cron job (meeting_reminders.sql) with "Authorization: Bearer <secret>", where the
 // secret is made inside Supabase Vault and read back here through reminder_cron_secret() (service role only), so no one
@@ -21,8 +21,8 @@ const KINDS = ["Phone call", "Video call", "In person"];
 const FROM_MIN = 20, TO_MIN = 35;
 
 // {name} = owner's first name. Johnathon's own wording (2026-12-02), the same for every meeting type:
-// "Hey, name. Just a friendly reminder that your meeting is in 30 minutes. If you need to reschedule, just text back at this number."
-const WORDING = "Hey {name}. Just a friendly reminder that your meeting is in 30 minutes. If you need to reschedule, just text back at this number.";
+// "Hey, name. Just a friendly reminder that your call is in 30 minutes. If you need to reschedule, just text back at this number."
+const WORDING = "Hey {name}. Just a friendly reminder that your call is in 30 minutes. If you need to reschedule, just text back at this number.";
 const TEMPLATES = { "Phone call": WORDING, "Video call": WORDING, "In person": WORDING };
 
 const usable = sms.usable;
