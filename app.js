@@ -246,7 +246,11 @@
     setTimeout(() => b.remove(), 120000);
   }
   // Tapping a lead's call link starts the timer (the link itself still opens Phone Link / the phone app).
+  // 2026-12-14, Johnathon: no more after-call popup ("I just not need it anymore"). Tapping a phone link only calls;
+  // nothing is tracked or asked afterward. The panel code below stays but is never started.
+  const AFTER_CALL_PANEL = false;
   document.addEventListener("click", (e) => {
+    if (!AFTER_CALL_PANEL) return;
     const a = e.target.closest && e.target.closest("a[data-call-lead]");
     if (!a) return;
     const p = pendingCall();
@@ -255,10 +259,10 @@
     drawCallBar();
   });
   // Coming back to the CRM after the call opens the panel (a few seconds' grace so the click itself doesn't).
-  const backToCrm = () => { const c = pendingCall(); if (c && !c.open && document.visibilityState === "visible" && Date.now() - c.start > 4000) openCallPanel(); };
+  const backToCrm = () => { if (!AFTER_CALL_PANEL) return; const c = pendingCall(); if (c && !c.open && document.visibilityState === "visible" && Date.now() - c.start > 4000) openCallPanel(); };
   window.addEventListener("focus", backToCrm);
   document.addEventListener("visibilitychange", backToCrm);
-  drawCallBar(); // a call started before a reload is still waiting to be logged
+  setPendingCall(null); drawCallBar(); // clears any call bar left over from before this change
 
   // ---------- Texts from Johnathon's cell (2026-11-19) ----------
   // SMS Gateway for Android (sms-gate.app) in Cloud mode; server routes in api/sms/ (setup notes in api/_sms.js), table in
