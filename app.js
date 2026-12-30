@@ -21,7 +21,7 @@
   const KINDS = ["Call", "Text", "Email", "Design sent", "Note"];
   // Lead page activity timeline: filter tabs and icons per activity kind.
   const TL_TABS = [["all", "All"], ["Call", "Calls"], ["Note", "Notes"], ["Email", "Emails"], ["Text", "Texts"], ["Design sent", "Designs"]];
-  const TL_ICON = { Call: "📞", Note: "📝", Email: "✉️", Text: "💬", "Design sent": "🎨", SEO: "🔎", Card: "🪪" };
+  const TL_ICON = { Call: "📞", Note: "📝", Email: "✉️", Text: "💬", "Design sent": "🎨", SEO: "🔎", Card: "🪪", Payment: "💵" };
   const tlKind = (a, k) => k === "all" || a.kind === k;
   const DNC_REASON = "Asked not to be called again";
   // "Does not speak English" is only a choice in the Log a call form: saving it disqualifies the lead (it's never stored as a status).
@@ -1317,7 +1317,7 @@
       sb.from("meetings").select("lead_id,status").in("status", ["scheduled", "done"]).neq("kind", CALLBACK).not("lead_id", "is", null),
       sb.from("design_requests").select("business,status"),
       sb.from("designs").select("business,status,pkg,upfront,monthly"),
-      sb.from("activities").select("lead_id,kind,note").or('kind.eq."Design sent",note.like."Payment link*",note.like."Asked Dex*",note.like."Deal removed*"')
+      sb.from("activities").select("*").or('kind.eq."Design sent",kind.eq.Payment,note.like."Payment link*",note.like."Asked Dex*",note.like."Deal removed*"')
     ]);
     if (error) return;
     const key = (s) => String(s || "").trim().toLowerCase();
@@ -1333,8 +1333,17 @@
       bump(l.id, ["sent", "approved"].includes(d.status) ? "Design shown" : ["paid", "live"].includes(d.status) ? "Won" : "Design in progress");
     });
     const removed = new Set((acts || []).filter((a) => /^Deal removed/.test(a.note || "")).map((a) => a.lead_id)); // deleted by hand: don't bring it back
-    (acts || []).filter((a) => !/^Deal removed/.test(a.note || "")).forEach((a) => bump(a.lead_id, /^Payment link/.test(a.note || "") ? "Payment link sent" : "Design in progress"));
+    (acts || []).filter((a) => a.kind !== "Payment" && !/^Deal removed/.test(a.note || "")).forEach((a) => bump(a.lead_id, /^Payment link/.test(a.note || "") ? "Payment link sent" : "Design in progress"));
     (leads || []).forEach((l) => { if (l.call_status === "Design Sent") bump(l.id, "Design shown"); if (l.call_status === "Won") bump(l.id, "Won"); });
+    // Marked paid on the contact's page = Won, at the price of the link that was paid. New deals take the price of the link that was sent.
+    const pays = new Map(), paidLead = new Map(), sentLead = new Map();
+    (acts || []).filter((a) => a.kind === "Payment" || /^Payment link/.test(a.note || "")).forEach((a) => { if (!pays.has(a.lead_id)) pays.set(a.lead_id, []); pays.get(a.lead_id).push(a); });
+    pays.forEach((list, lid) => {
+      const rows = paymentsOf(list), p = rows.find((x) => x.paidAt);
+      if (p) { paidLead.set(lid, p); bump(lid, "Won"); }
+      if (rows[0]) sentLead.set(lid, rows[0]);
+    });
+    const price = (p) => ({ package: p.label, upfront: p.upfront, monthly: p.monthly });
     const open = new Map(), closed = new Set();
     (deals || []).forEach((d) => (DEAL_OPEN.includes(d.stage) ? open.set(d.lead_id, d) : closed.add(d.lead_id)));
     const now = new Date().toISOString(), logs = [];
@@ -1343,28 +1352,72 @@
       if (!to) continue;
       if (d) {
         if (to !== "Lost" && DEAL_STAGES.indexOf(to) <= DEAL_STAGES.indexOf(d.stage)) continue;
-        const { error: e } = await sb.from("deals").update({ stage: to, updated_at: now, closed_at: DEAL_OPEN.includes(to) ? null : now }).eq("id", d.id);
+        const paid = to === "Won" && paidLead.get(l.id);
+        if (paid) Object.assign(d, price(paid));
+        const { error: e } = await sb.from("deals").update({ stage: to, updated_at: now, closed_at: DEAL_OPEN.includes(to) ? null : now, ...(paid ? price(paid) : {}) }).eq("id", d.id);
         if (!e) logs.push({ lead_id: l.id, kind: "Note", note: `Deal (automatic): ${d.stage} → ${to} (${dealValue(d)})` });
-      } else if (DEAL_OPEN.includes(to) && !closed.has(l.id) && !removed.has(l.id)) {
+      } else if ((DEAL_OPEN.includes(to) || (to === "Won" && paidLead.has(l.id))) && !closed.has(l.id) && !removed.has(l.id)) {
         // New deals only for contacts still in play; a Won or Lost contact without a deal isn't an ongoing deal.
         const ds = design.get(l.id) || {};
         const pkgName = ((typeof window !== "undefined" && window.AWD_PAYMENT_LINKS) || []).find((p) => p.key === ds.pkg);
-        const row = { lead_id: l.id, stage: to, package: (pkgName && pkgName.label) || ds.pkg || "New Website", upfront: ds.upfront ?? 199, monthly: ds.monthly ?? 29, updated_at: now };
+        const row = { lead_id: l.id, stage: to, package: (pkgName && pkgName.label) || ds.pkg || "New Website", upfront: ds.upfront ?? 199, monthly: ds.monthly ?? 29, updated_at: now, closed_at: to === "Won" ? now : null };
+        const link = paidLead.get(l.id) || sentLead.get(l.id);
+        if (link) Object.assign(row, price(link));
         const { error: e } = await sb.from("deals").insert(row);
         if (!e) logs.push({ lead_id: l.id, kind: "Note", note: `Deal started (automatic): ${to} (${dealValue(row)})` });
       }
     }
     if (logs.length) await sb.from("activities").insert(logs);
   }
+  // Payment tracking (2026-12-29, Johnathon): every payment link sent is already logged as "Payment link copied / opened ...: <package>, <price>".
+  // "Mark paid" adds a kind "Payment" entry ("Paid: <package>, <price>"), Undo adds "Not paid: ...". The latest one counts.
+  // The amount always comes from the link that was sent, so a $100 one-time link is recorded as $100 and no monthly.
+  // Returns one row per package sent, newest first: { label, detail, sentAt, how, paidAt, by, upfront, monthly }.
+  function paymentsOf(acts) {
+    const rows = new Map();
+    const read = (s) => {
+      const p = (window.AWD_PAYMENT_LINKS || []).find((x) => s.startsWith(x.label + ", "));
+      const cut = p ? p.label.length : s.indexOf(", ");
+      return cut < 0 ? [s, ""] : [s.slice(0, cut), s.slice(cut + 2)];
+    };
+    [...(acts || [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).forEach((a) => {
+      const sent = /^Payment link (copied|opened in Gmail to send|opened in a text to send): (.+)/.exec(a.note || "");
+      const mark = a.kind === "Payment" ? /^(Paid|Not paid): (.+)/.exec(a.note || "") : null;
+      if (sent) {
+        const [label, detail] = read(sent[2]), old = rows.get(label);
+        if (old && old.paidAt) return; // copying a link again after it was paid doesn't make it unpaid
+        const up = /\$([\d,.]*\d)/.exec(detail), mo = /\$([\d,.]*\d)\/mo/.exec(detail), num = (m) => (m ? Number(m[1].replace(/,/g, "")) : 0);
+        rows.set(label, { label, detail, sentAt: a.created_at, how: sent[1] === "copied" ? "copied" : /Gmail/.test(sent[1]) ? "email" : "text", paidAt: null, by: "", upfront: /^\$[\d,.]+\/mo/.test(detail) ? 0 : num(up), monthly: num(mo) });
+      } else if (mark) {
+        const row = rows.get(read(mark[2])[0]);
+        if (row) { row.paidAt = mark[1] === "Paid" ? a.created_at : null; row.by = row.paidAt ? byWho(a) : ""; }
+      }
+    });
+    return [...rows.values()].sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+  }
+  const payAmount = (p) => (!p.upfront && p.monthly ? `${money(p.monthly)}/mo` : `${money(p.upfront)}${p.monthly ? ` + ${money(p.monthly)}/mo` : " one time"}`);
   const money = (n) => "$" + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
   const dealValue = (d) => `${money(d.upfront)}${Number(d.monthly) ? ` + ${money(d.monthly)}/mo` : ""}`;
   async function dealsView(newFor) {
     await syncDeals().catch((e) => console.warn("deal sync", e));
-    const [{ data: deals, error }, { data: leads, error: lErr }] = await Promise.all([
+    const [{ data: deals, error }, { data: leads, error: lErr }, { data: payLog, error: pErr }] = await Promise.all([
       sb.from("deals").select("*, leads(business_name, owner_name, owner_phone, business_phone, city)").order("updated_at", { ascending: false }),
-      allRows(() => sb.from("leads").select("id,business_name,city,call_status").neq("call_status", "Disqualified").order("business_name"))
+      allRows(() => sb.from("leads").select("id,business_name,city,call_status").neq("call_status", "Disqualified").order("business_name")),
+      allRows(() => sb.from("activities").select("*, leads(business_name, owner_name)").or('kind.eq.Payment,note.like."Payment link*"').order("created_at"))
     ]);
     if (lErr) return fail(lErr);
+    if (pErr) return fail(pErr);
+    // Payments: who has paid and who hasn't, from the links sent on each contact's page.
+    const payBy = new Map();
+    (payLog || []).forEach((a) => { if (!payBy.has(a.lead_id)) payBy.set(a.lead_id, []); payBy.get(a.lead_id).push(a); });
+    const waiting = [], paidUp = [];
+    payBy.forEach((list, lid) => {
+      const rows = paymentsOf(list), lead = list[0].leads || {}, done = rows.filter((p) => p.paidAt);
+      if (done.length) done.forEach((p) => paidUp.push({ ...p, lid, lead })); else if (rows.length) waiting.push({ ...rows[0], lid, lead });
+    });
+    waiting.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt)); paidUp.sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt));
+    const payList = (rows, none) => rows.map((p) => `<a class="pay-item" href="#/lead/${p.lid}"><div><b>${esc(p.lead.business_name || "Lead")}</b>${usable(p.lead.owner_name) ? ` <span class="muted small">${esc(p.lead.owner_name.split(" (")[0])}</span>` : ""}
+      <div class="muted small">${p.paidAt ? `Paid ${fmtTime(p.paidAt)}` : `Sent ${fmtTime(p.sentAt)}`} · ${esc(p.label)}</div></div><b>${esc(payAmount(p))}</b></a>`).join("") || `<p class="muted small">${none}</p>`;
     if (error) {
       app.innerHTML = `<h2 class="h">Deals</h2><section class="card pad"><p><b>One-time setup needed.</b> Paste the file <code>CRM App/app/deals.sql</code> into Supabase → SQL Editor → New query → Run, then reload this page.</p><p class="muted small">${esc(error.message)}</p></section>`;
       return;
@@ -1415,6 +1468,10 @@
         <div class="stat"><span>Open deals</span><b>${open.length}</b></div>
         <div class="stat"><span>Open upfront</span><b>${money(pipeTotal)}</b><span>+ ${money(pipeMonthly)}/mo</span></div>
         <div class="stat"><span>Won (30 days)</span><b>${recent.filter((d) => d.stage === "Won").length}</b></div>
+      </section>
+      <section class="pay-over">
+        <div class="card pad"><h3>⏳ Waiting for payment (${waiting.length})</h3>${payList(waiting, "Nobody is waiting to pay.")}</div>
+        <div class="card pad"><h3>✓ Paid (${paidUp.length})</h3>${payList(paidUp, "Nobody is marked paid yet. Use Mark paid on the contact's page, under Send payment link.")}</div>
       </section>
       <div id="deal-form-slot">${newFor ? form() : ""}</div>
       <div class="board-wrap"><div class="board" id="dboard">${DEAL_STAGES.map((s) => {
@@ -1870,6 +1927,7 @@
         </div>
         <p class="muted small" id="pay-detail"></p>
         <p class="muted small">They pay on Stripe's secure page, by card (+3% fee) or from their bank account (no fee). You never see their card or bank details. Bank payments take a few business days to clear.</p>
+        <div id="pay-status"></div>
       </section>` : ""}
 
       <section class="card pad dex">
@@ -2268,8 +2326,39 @@ Pay from your bank account (no fee): ${pkg().bank_url}` : pkg().url;
 ${links()}`;
       const showDetail = () => { document.getElementById("pay-detail").textContent = pkg().detail + (pkg().fee_line ? ". " + pkg().fee_line : ""); };
       const logSent = async (how) => {
-        await sb.from("activities").insert({ lead_id: id, kind: how === "Email" ? "Email" : how === "Text" ? "Text" : "Note", note: `Payment link ${how === "Copied" ? "copied" : how === "Email" ? "opened in Gmail to send" : "opened in a text to send"}: ${pkg().label}, ${pkg().detail}` });
+        const row = { lead_id: id, kind: how === "Email" ? "Email" : how === "Text" ? "Text" : "Note", note: `Payment link ${how === "Copied" ? "copied" : how === "Email" ? "opened in Gmail to send" : "opened in a text to send"}: ${pkg().label}, ${pkg().detail}` };
+        const { error: se } = await sb.from("activities").insert(row);
+        if (se) return fail(se);
+        payActs.push({ ...row, created_at: new Date().toISOString() }); drawPay();
       };
+      // Who has paid: one line per link sent, with Mark paid / Undo.
+      const payActs = [...(acts || [])], payStatus = document.getElementById("pay-status");
+      let payRows = [];
+      const drawPay = () => {
+        payRows = paymentsOf(payActs);
+        payStatus.innerHTML = payRows.length ? `<h4>Links sent</h4>${payRows.map((p, i) => `<div class="pay-item">
+          <div><b>${esc(payAmount(p))}</b> <span class="pill ${p.paidAt ? "paid" : "warn"}">${p.paidAt ? "✓ Paid" : "Not paid yet"}</span>
+            <div class="muted small">${esc(p.label)}</div>
+            <div class="muted small">Sent ${fmtTime(p.sentAt)}${p.paidAt ? ` · Marked paid ${fmtTime(p.paidAt)}${p.by ? ` by ${esc(p.by)}` : ""}` : ""}</div></div>
+          <button type="button" class="btn ${p.paidAt ? "ghost " : ""}small" data-pay="${i}">${p.paidAt ? "Undo" : "Mark paid"}</button></div>`).join("")}` : "";
+      };
+      payStatus.onclick = async (e) => {
+        const b = e.target.closest("[data-pay]"); if (!b || b.disabled) return;
+        const p = payRows[+b.dataset.pay], paid = !p.paidAt;
+        b.disabled = true;
+        const { error: pe } = await sb.from("activities").insert({ lead_id: id, kind: "Payment", note: `${paid ? "Paid" : "Not paid"}: ${p.label}, ${p.detail}` });
+        if (pe) { b.disabled = false; return fail(pe); }
+        // Keep the deal in step (admins only: employees can't see deals). Paid = Won, at the price of the link that was paid.
+        if (isAdmin() && (paid || !payRows.some((x) => x !== p && x.paidAt))) {
+          const { data: ds, error: de } = await sb.from("deals").select("id,stage").eq("lead_id", id).in("stage", paid ? DEAL_OPEN : ["Won"]).order("updated_at", { ascending: false }).limit(1);
+          const d = (ds || [])[0], now = new Date().toISOString();
+          const { error: ue } = d ? await sb.from("deals").update(paid ? { stage: "Won", package: p.label, upfront: p.upfront, monthly: p.monthly, updated_at: now, closed_at: now }
+            : { stage: "Payment link sent", updated_at: now, closed_at: null }).eq("id", d.id) : { error: null };
+          if (de || ue) { fail(de || ue); return leadView(id); }
+        }
+        toast(paid ? `Marked paid: ${payAmount(p)}` : "Marked as not paid"); leadView(id);
+      };
+      drawPay();
       payBox.onchange = showDetail; showDetail();
       document.getElementById("pay-copy").onclick = async () => {
         try { await navigator.clipboard.writeText(links()); toast(pkg().bank_url ? "Card + bank links copied" : "Payment link copied"); } catch (e) { prompt("Copy this:", links()); }

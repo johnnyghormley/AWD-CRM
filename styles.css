@@ -771,3 +771,15 @@ span.agenda-row { cursor: default; }
 .dex-card-imgs img { display: block; width: 100%; aspect-ratio: 1125 / 675; object-fit: cover; border-radius: 6px; border: 1px solid #E5EAF0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .dex-card-imgs span { display: block; font-size: 12px; color: var(--muted, #6B7280); margin-top: 3px; text-align: center; }
 :root[data-theme="dark"] .dex-card-imgs img { border-color: var(--line); }
+
+/* ---------- payment tracking (2026-12-29) ---------- */
+#pay-status h4 { margin: 14px 0 0; font-size: 13px; }
+.pay-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+#pay-status .pay-item { margin-top: 8px; }
+.pay-item .small { margin: 2px 0 0; }
+.pay-item > div { min-width: 0; }
+.pay-item > .btn, .pay-item > b { flex: none; }
+.pay-over { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 0 0 14px; align-items: start; }
+.pay-over .card { max-height: 320px; overflow: auto; }
+.pay-over h3 { margin: 0 0 8px; }
+.pill.paid, :root[data-theme="dark"] .pill.paid { background: #16A34A; color: #fff; }
