@@ -13,6 +13,7 @@
   // Matches the CRM's Stripe packages (payments.js).
   const PKGS = [
     ["new_website", "New Website", 199, 29],
+    ["new_website_100", "New Website $100 (no monthly)", 100, 0],
     ["website_upgrade", "Website Upgrade", 199, 29],
     ["website_only", "Website Only", 199, 0],
     ["website_only_domain", "Website Only + web address (retired)", 225, 0],
