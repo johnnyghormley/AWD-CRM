@@ -1,7 +1,7 @@
 // GET /api/gcal/status: is Google Calendar set up and connected, and as whom. Never returns a token.
 // Without sign-in it only says which Vercel variables are still missing (names, not values).
-const { send, requireUser } = require("../_lib");
-const g = require("../_gcal");
+const { send, requireUser } = require("./_lib");
+const g = require("./_gcal");
 
 module.exports = async (req, res) => {
   const need = g.missing();

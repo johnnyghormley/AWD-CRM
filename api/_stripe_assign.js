@@ -1,6 +1,6 @@
 // Deals → "Stripe needs a look": Johnathon picks the contact for a payment that couldn't be matched. Admins only.
-const { send, requireAdmin, readJson } = require("../_lib");
-const { assign } = require("../_stripe");
+const { send, requireAdmin, readJson } = require("./_lib");
+const { assign } = require("./_stripe");
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return send(res, 405, { error: "POST only" });

@@ -1,7 +1,7 @@
 // Stripe calls this when someone pays. Setup steps: CRM App - Overview.md → "Stripe payments mark themselves".
 // Anything that fails here returns 500, so Stripe sends the same event again later (for up to 3 days).
-const { env, send } = require("../_lib");
-const { verified, handle } = require("../_stripe");
+const { env, send } = require("./_lib");
+const { verified, handle } = require("./_stripe");
 
 async function rawBody(req) {
   const chunks = [];

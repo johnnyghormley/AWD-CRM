@@ -2,8 +2,8 @@
 // A signed, 10-minute state plus a matching HttpOnly cookie make sure the callback finishes the sign-in this browser started.
 // POST /api/gcal/connect { disconnect: true }: forget the connected account (the sync stops; events already made stay).
 const crypto = require("crypto");
-const { send, requireAdmin, readJson } = require("../_lib");
-const g = require("../_gcal");
+const { send, requireAdmin, readJson } = require("./_lib");
+const g = require("./_gcal");
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return send(res, 405, { error: "POST only" });
