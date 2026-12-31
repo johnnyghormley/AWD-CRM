@@ -1058,6 +1058,11 @@
       <div class="tlist">${fresh.slice(0, 50).map((l) => todayRow(l)).join("") || `<p class="muted pad">No new leads. <a href="#/import">Import Abby's list</a> or <a href="#/new">add one</a>.</p>`}</div>`;
     app.querySelectorAll(".trow").forEach((r) => r.addEventListener("click", (e) => { if (!e.target.closest("a")) location.hash = r.dataset.href; }));
     if (window.AbbyRunner) AbbyRunner.start(leads);
+    // Failed, canceled, refunded or unmatched Stripe payments: one line that opens Deals (admins only).
+    if (isAdmin()) stripeOpen().then(({ data }) => {
+      const n = (data || []).filter((r) => r.status !== "pending" || !r.lead_id).length, stats = app.querySelector(".stats");
+      if (n && stats && location.hash.replace(/^#\/?/, "").split("/")[0].match(/^(today)?$/)) stats.insertAdjacentHTML("beforebegin", `<a class="card pad stripe-line" href="#/deals">⚠️ ${n} Stripe payment${n === 1 ? " needs" : "s need"} a look. Open Deals →</a>`);
+    });
   }
 
   // ---------- Calendar: booked meetings and call backs (red), month grid + upcoming list ----------
@@ -1393,7 +1398,10 @@
         if (old && old.paidAt) return; // copying a link again after it was paid doesn't make it unpaid
         rows.set(label, { label, detail, sentAt: a.created_at, how: sent[1] === "copied" ? "copied" : /Gmail/.test(sent[1]) ? "email" : "text", paidAt: null, by: "", ...amounts(detail) });
       } else if (mark) {
-        const [label, detail] = read(mark[2]), row = rows.get(label);
+        const [label, detail] = read(mark[2]);
+        // Paid through a link that was never logged here (e.g. Stripe matched them by email): it still counts.
+        if (mark[1] === "Paid" && !rows.has(label)) rows.set(label, { label, detail, sentAt: a.created_at, how: "", paidAt: null, by: "", ...amounts(detail) });
+        const row = rows.get(label);
         if (row) { Object.assign(row, amounts(mark[1] === "Paid" && detail.includes("$") ? detail : row.detail)); row.paidAt = mark[1] === "Paid" ? a.created_at : null; row.by = row.paidAt ? byWho(a) : ""; }
       }
     });
@@ -1401,14 +1409,52 @@
   }
   const payAmount = (p) => (!p.upfront && p.monthly ? `${money(p.monthly)}/mo` : `${money(p.upfront)}${p.monthly ? ` + ${money(p.monthly)}/mo` : " one time"}`);
   const money = (n) => "$" + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  // Stripe payments that need a person: nobody matched, a bank payment still clearing, or something failed, was canceled or refunded.
+  const stripeOpen = () => sb.from("stripe_payments").select("*, leads(business_name)").eq("handled", false)
+    .or("lead_id.is.null,status.neq.paid,kind.in.(monthly_failed,canceled,ending,refund)").order("happened_at", { ascending: false }).limit(50);
+  const stripeAmt = (r) => (r.amount == null ? "" : money(r.amount));
+  const stripeWhat = (r) => ({ monthly_failed: "Monthly payment failed", first: r.status === "failed" ? "Bank payment failed" : r.status === "pending" ? "Bank payment clearing" : "Paid" })[r.kind] || r.label || "Stripe";
+  function stripeHtml(rows, leadOpts) {
+    if (!rows.length) return "";
+    return `<section class="card pad stripe-look"><h3>⚠️ Stripe needs a look (${rows.length})</h3>${rows.map((r) => {
+      const who = (r.leads && r.leads.business_name) || r.payer_business || r.payer_name || "Someone";
+      return `<div class="pay-item"><div><b>${r.lead_id ? `<a href="#/lead/${r.lead_id}">${esc(who)}</a>` : esc(who)}</b> <span class="pill warn">${esc(stripeWhat(r))}</span>
+        <div class="muted small">${fmtTime(r.happened_at)}${r.kind === "first" ? " · " + esc(r.label) : ""}${r.detail && r.kind === "ending" ? " · " + esc(r.detail) : ""}${r.lead_id ? "" : ` · ${esc([r.payer_name, r.payer_email, r.payer_phone].filter(Boolean).join(" · "))}`}</div>
+        ${r.lead_id ? "" : `<div class="stripe-pick"><select data-sp-lead="${esc(r.id)}" aria-label="Contact for this payment"><option value="">Whose payment is this?</option>${leadOpts()}</select><button type="button" class="btn small" data-sp-assign="${esc(r.id)}">Save</button></div>`}</div>
+        <div class="stripe-end"><b>${esc(stripeAmt(r))}</b>${r.status === "pending" ? "" : `<button type="button" class="btn ghost small" data-sp-ok="${esc(r.id)}">${r.lead_id ? "Got it" : "Hide"}</button>`}</div></div>`;
+    }).join("")}</section>`;
+  }
+  function wireStripe() {
+    const box = app.querySelector(".stripe-look"); if (!box) return;
+    box.onclick = async (e) => {
+      const ok = e.target.closest("[data-sp-ok]"), as = e.target.closest("[data-sp-assign]"), b = ok || as;
+      if (!b || b.disabled) return;
+      if (ok) {
+        b.disabled = true;
+        const { error } = await sb.from("stripe_payments").update({ handled: true }).eq("id", ok.dataset.spOk);
+        if (error) { b.disabled = false; return fail(error); }
+        return dealsView();
+      }
+      const sel = [...box.querySelectorAll("[data-sp-lead]")].find((s) => s.dataset.spLead === as.dataset.spAssign);
+      if (!sel.value) return toast("Pick a contact first", true);
+      b.disabled = true;
+      const { data: s } = await sb.auth.getSession();
+      const res = await fetch("/api/stripe/assign", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ id: as.dataset.spAssign, lead_id: sel.value }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { b.disabled = false; return toast(j.error || "Couldn't save it", true); }
+      toast("Payment saved to the contact"); dealsView();
+    };
+  }
   const dealValue = (d) => `${money(d.upfront)}${Number(d.monthly) ? ` + ${money(d.monthly)}/mo` : ""}`;
   async function dealsView(newFor) {
     await syncDeals().catch((e) => console.warn("deal sync", e));
-    const [{ data: deals, error }, { data: leads, error: lErr }, { data: payLog, error: pErr }] = await Promise.all([
+    const [{ data: deals, error }, { data: leads, error: lErr }, { data: payLog, error: pErr }, { data: stripeRows, error: sErr }] = await Promise.all([
       sb.from("deals").select("*, leads(business_name, owner_name, owner_phone, business_phone, city)").order("updated_at", { ascending: false }),
       allRows(() => sb.from("leads").select("id,business_name,city,call_status").neq("call_status", "Disqualified").order("business_name")),
-      allRows(() => sb.from("activities").select("*, leads(business_name, owner_name)").or('kind.eq.Payment,note.like."Payment link*"').order("created_at"))
+      allRows(() => sb.from("activities").select("*, leads(business_name, owner_name)").or('kind.eq.Payment,note.like."Payment link*"').order("created_at")),
+      stripeOpen()
     ]);
+    if (sErr) console.warn("stripe payments", sErr.message); // before stripe.sql runs there's no table: the page works as before
     if (lErr) return fail(lErr);
     if (pErr) return fail(pErr);
     // Payments: who has paid and who hasn't, from the links sent on each contact's page.
@@ -1473,9 +1519,10 @@
         <div class="stat"><span>Open upfront</span><b>${money(pipeTotal)}</b><span>+ ${money(pipeMonthly)}/mo</span></div>
         <div class="stat"><span>Won (30 days)</span><b>${recent.filter((d) => d.stage === "Won").length}</b></div>
       </section>
+      ${stripeHtml(stripeRows || [], leadOpts)}
       <section class="pay-over">
         <div class="card pad"><h3>⏳ Waiting for payment (${waiting.length})</h3>${payList(waiting, "Nobody is waiting to pay.")}</div>
-        <div class="card pad"><h3>✓ Paid (${paidUp.length})</h3>${payList(paidUp, "Nobody is marked paid yet. Use Mark paid on the contact's page, under Send payment link.")}</div>
+        <div class="card pad"><h3>✓ Paid (${paidUp.length})</h3>${payList(paidUp, "Nobody is marked paid yet. Stripe payments show up here on their own; for cash or a check, use Mark paid on the contact's page.")}</div>
       </section>
       <div id="deal-form-slot">${newFor ? form() : ""}</div>
       <div class="board-wrap"><div class="board" id="dboard">${DEAL_STAGES.map((s) => {
@@ -1518,6 +1565,7 @@
       };
     };
     wire();
+    wireStripe();
     document.getElementById("deal-new").onclick = () => { slot.innerHTML = form(); wire(); };
     const moveDeal = async (id, to) => {
       const d = deals.find((x) => x.id === id);
@@ -2321,7 +2369,9 @@ It uses credits, so it only runs when you press this.`)) return;
     // ---------- payment link (Stripe) ----------
     const payBox = document.getElementById("pay-pkg");
     if (payBox) {
-      const pkg = () => window.AWD_PAYMENT_LINKS.find((p) => p.key === payBox.value);
+      // Each link carries this contact's id, so Stripe's payment comes back to the right contact (api/stripe/webhook.js, 2026-12-31).
+      const tagged = (u) => (u ? `${u}?client_reference_id=${id}` : u);
+      const pkg = () => { const p = window.AWD_PAYMENT_LINKS.find((x) => x.key === payBox.value); return { ...p, url: tagged(p.url), bank_url: tagged(p.bank_url) }; };
       const first = usable(l.owner_name) ? l.owner_name.split(" ")[0].split("(")[0].trim() : "there";
       // Every package has a card link (3% fee) and a no-fee bank link; the customer picks.
       const links = () => pkg().bank_url ? `Pay by card (3% card fee): ${pkg().url}

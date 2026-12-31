@@ -783,3 +783,10 @@ span.agenda-row { cursor: default; }
 .pay-over .card { max-height: 320px; overflow: auto; }
 .pay-over h3 { margin: 0 0 8px; }
 .pill.paid, :root[data-theme="dark"] .pill.paid { background: #16A34A; color: #fff; }
+
+/* Stripe payments that need a look (Deals, Today) */
+.stripe-look { margin-bottom: 14px; border-color: var(--yellow, #FACC15); }
+.stripe-end { display: flex; align-items: center; gap: 10px; flex: none; }
+.stripe-pick { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.stripe-pick select { max-width: 280px; min-width: 0; }
+.stripe-line { display: block; margin-bottom: 12px; color: inherit; font-weight: 600; text-decoration: none; }

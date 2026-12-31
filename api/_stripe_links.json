@@ -1,0 +1,177 @@
+{
+ "plink_1UjQIELOt5pmg50K1Y2ALCyc": {
+  "key": "monthly_100",
+  "label": "Monthly Plan $100/month",
+  "detail": "$100/month, first month charged today, cancel anytime",
+  "upfront": 0,
+  "monthly": 100
+ },
+ "plink_1UjQIDLOt5pmg50KpahAf0Qg": {
+  "key": "monthly_100",
+  "label": "Monthly Plan $100/month",
+  "detail": "$100/month, first month charged today, cancel anytime",
+  "upfront": 0,
+  "monthly": 100
+ },
+ "plink_1UigUnLOt5pmg50Kka7PEjr7": {
+  "key": "new_website_100",
+  "label": "New Website $100 (no monthly)",
+  "detail": "$100 one time, no monthly fee",
+  "upfront": 100,
+  "monthly": 0
+ },
+ "plink_1UigUmLOt5pmg50KTeVr3moD": {
+  "key": "new_website_100",
+  "label": "New Website $100 (no monthly)",
+  "detail": "$100 one time, no monthly fee",
+  "upfront": 100,
+  "monthly": 0
+ },
+ "plink_1UUZyWLOt5pmg50KUoVBiqHL": {
+  "key": "website_only",
+  "label": "Website Only",
+  "detail": "$199 one time, no monthly fee (they run the site)",
+  "upfront": 199,
+  "monthly": 0
+ },
+ "plink_1UUZyVLOt5pmg50KkIo9KKNi": {
+  "key": "website_only",
+  "label": "Website Only",
+  "detail": "$199 one time, no monthly fee (they run the site)",
+  "upfront": 199,
+  "monthly": 0
+ },
+ "plink_1UUZyULOt5pmg50KLFKOFFLO": {
+  "key": "website_upgrade",
+  "label": "Website Upgrade",
+  "detail": "$199 today, then $29/month starting next month (keeps their web address)",
+  "upfront": 199,
+  "monthly": 29
+ },
+ "plink_1UUZyTLOt5pmg50Ka7qAga0q": {
+  "key": "website_upgrade",
+  "label": "Website Upgrade",
+  "detail": "$199 today, then $29/month starting next month (keeps their web address)",
+  "upfront": 199,
+  "monthly": 29
+ },
+ "plink_1UUZySLOt5pmg50KfNnXrMA0": {
+  "key": "new_website",
+  "label": "New Website",
+  "detail": "$199 today (web address setup included), then $29/month starting next month",
+  "upfront": 199,
+  "monthly": 29
+ },
+ "plink_1UUZyRLOt5pmg50KV21n1dKr": {
+  "key": "new_website",
+  "label": "New Website",
+  "detail": "$199 today (web address setup included), then $29/month starting next month",
+  "upfront": 199,
+  "monthly": 29
+ },
+ "plink_1URDFwLOt5pmg50KyrcXGFNV": {
+  "key": "referral",
+  "label": "Referral Discount",
+  "detail": "$100 today, then $25/month starting next month (referral pricing)",
+  "upfront": 100,
+  "monthly": 25
+ },
+ "plink_1URDFvLOt5pmg50KTZ1IQCLm": {
+  "key": "referral",
+  "label": "Referral Discount",
+  "detail": "$100 today, then $25/month starting next month (referral pricing)",
+  "upfront": 100,
+  "monthly": 25
+ },
+ "plink_1URDFuLOt5pmg50K2BKhyvFm": {
+  "key": "website_only_domain",
+  "label": "Website Only + web address",
+  "detail": "$225 one time, no monthly fee",
+  "upfront": 225,
+  "monthly": 0
+ },
+ "plink_1URDFtLOt5pmg50KnBBZM0j7": {
+  "key": "website_only_domain",
+  "label": "Website Only + web address",
+  "detail": "$225 one time, no monthly fee",
+  "upfront": 225,
+  "monthly": 0
+ },
+ "plink_1URDFsLOt5pmg50KJn1JKgcW": {
+  "key": "website_only",
+  "label": "Website Only",
+  "detail": "$200 one time, no monthly fee (they run the site)",
+  "upfront": 200,
+  "monthly": 0
+ },
+ "plink_1URDFsLOt5pmg50KPaE3yw47": {
+  "key": "website_only",
+  "label": "Website Only",
+  "detail": "$200 one time, no monthly fee (they run the site)",
+  "upfront": 200,
+  "monthly": 0
+ },
+ "plink_1URDFrLOt5pmg50KmwIWHHE1": {
+  "key": "website_upgrade",
+  "label": "Website Upgrade",
+  "detail": "$200 today, then $50/month starting next month",
+  "upfront": 200,
+  "monthly": 50
+ },
+ "plink_1URDFqLOt5pmg50Kl94XFUSM": {
+  "key": "website_upgrade",
+  "label": "Website Upgrade",
+  "detail": "$200 today, then $50/month starting next month",
+  "upfront": 200,
+  "monthly": 50
+ },
+ "plink_1URDFpLOt5pmg50K6WZ0QvkK": {
+  "key": "new_website",
+  "label": "New Website",
+  "detail": "$225 today, then $50/month starting next month",
+  "upfront": 225,
+  "monthly": 50
+ },
+ "plink_1URDFoLOt5pmg50KFqI6qiiU": {
+  "key": "new_website",
+  "label": "New Website",
+  "detail": "$225 today, then $50/month starting next month",
+  "upfront": 225,
+  "monthly": 50
+ },
+ "plink_1UQt8ELOt5pmg50KGbQTElsr": {
+  "key": "referral",
+  "label": "Referral Discount",
+  "detail": "$100 today, then $25/month starting next month (referral pricing)",
+  "upfront": 100,
+  "monthly": 25
+ },
+ "plink_1UONa6LOt5pmg50KyAq8cv7h": {
+  "key": "website_only_domain",
+  "label": "Website Only + web address",
+  "detail": "$225 one time, no monthly fee",
+  "upfront": 225,
+  "monthly": 0
+ },
+ "plink_1UONa5LOt5pmg50KpiNRXD7t": {
+  "key": "website_only",
+  "label": "Website Only",
+  "detail": "$200 one time, no monthly fee (they run the site)",
+  "upfront": 200,
+  "monthly": 0
+ },
+ "plink_1UONa5LOt5pmg50K59AefYyt": {
+  "key": "website_upgrade",
+  "label": "Website Upgrade",
+  "detail": "$200 today, then $50/month starting next month",
+  "upfront": 200,
+  "monthly": 50
+ },
+ "plink_1UONa4LOt5pmg50KliZIiadE": {
+  "key": "new_website",
+  "label": "New Website",
+  "detail": "$225 today, then $50/month starting next month",
+  "upfront": 225,
+  "monthly": 50
+ }
+}
