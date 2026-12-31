@@ -552,7 +552,7 @@
   // ---------- roles (2026-11-08): admin (Johnathon) vs employee ----------
   // Employees can't see Campaigns-Email, Campaigns-Text, Designs, Deals, Pipeline or Team. The database blocks those tables for them too (roles.sql).
   // (Campaigns-Dad was removed 2026-11-20; Campaigns-Me was renamed Campaigns-Email the same day.)
-  const ADMIN_ROUTE = /^\/(campaigns(-me|-email|-text)?(\/|$)|outreach(\/|$)|designs$|freelance$|deals(\/|$)|pipeline$|team$|analytics$|texts$)/;
+  const ADMIN_ROUTE = /^\/(campaigns(-me|-email|-text)?(\/|$)|outreach(\/|$)|designs$|freelance(\/|$)|deals(\/|$)|pipeline$|team$|analytics$|texts$)/;
   let role = null, roleFor = null;
   async function loadRole(s) {
     if (roleFor === s.user.id && role) return role;
@@ -2622,7 +2622,7 @@ ${links()}`;
     // 2026-11-20: Campaigns-Me is now Campaigns-Email (old links still work); Campaigns-Dad (#/campaigns) was removed.
     // 2026-12-12: Texts, Campaigns-Email and Campaigns-Text were replaced by Automated Outreach (#/outreach).
     if (/^\/(campaigns(-me|-email|-text)?|texts)(\/|$)/.test(h)) { location.replace("#/outreach/" + (/text/.test(h) ? "texts" : "emails")); return; }
-    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + h || (h.startsWith("/lead/") && a.getAttribute("href") === "#/leads") || (h.startsWith("/deals") && a.getAttribute("href") === "#/deals") || (h.startsWith("/outreach") && a.getAttribute("href") === "#/outreach/texts")));
+    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + h || (h.startsWith("/lead/") && a.getAttribute("href") === "#/leads") || (h.startsWith("/deals") && a.getAttribute("href") === "#/deals") || (h.startsWith("/freelance") && a.getAttribute("href") === "#/freelance") || (h.startsWith("/outreach") && a.getAttribute("href") === "#/outreach/texts")));
     document.body.classList.toggle("full", h === "/designs");
     app.innerHTML = `<p class="muted pad">Loading…</p>`;
     refreshInquiryCount().catch(() => {});
@@ -2636,7 +2636,7 @@ ${links()}`;
       else if (h === "/pipeline") await pipelineView();
       else if (h === "/analytics") await window.AWDAnalytics.view({ sb, app, esc, toast, fail });
       else if (h === "/deals" || h.startsWith("/deals/new/")) await dealsView(h.startsWith("/deals/new/") ? h.slice(11) : null);
-      else if (h === "/freelance") await window.AWDFreelance.view({ sb, app, esc, toast, fail });
+      else if (h === "/freelance" || h.startsWith("/freelance/")) await window.AWDFreelance.view({ sb, app, esc, toast, fail }, h.length > 11 ? decodeURIComponent(h.slice(11)) : "");
       else if (h === "/tasks") await tasksView();
       else if (h.startsWith("/outreach")) await outreachView(h);
       else if (h === "/designs") designsView();
