@@ -82,6 +82,37 @@
     return path;
   }
 
+  // ---------- contact cards ----------
+  // Clicking a design (or a name in the money table or queue) opens that business's contact page in the CRM (2026-12-31).
+  // Designs and leads are matched by business name, like the design box on the contact page; the owner's name is the fallback.
+  const same = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+  const nameLink = (business, owner) => `<button type="button" class="namelink" data-contact="${esc(business)}" data-owner="${esc(owner || "")}" title="Open contact card">${esc(business)}</button>`;
+  let opening = false;
+  async function openContact(business, owner) {
+    if (opening) return; opening = true;
+    try {
+      const find = async (col, v) => {
+        const { data, error } = await sb.from("leads").select("id, business_name, owner_name").ilike(col, v.trim().replace(/[\\%_]/g, "\\$&")).limit(20);
+        if (error) throw error;
+        return data || [];
+      };
+      const byName = await find("business_name", business);
+      let lead = byName.find((l) => same(l.owner_name, owner)) || byName[0];
+      if (!lead && (owner || "").trim()) { const byOwner = await find("owner_name", owner); if (byOwner.length === 1) lead = byOwner[0]; }
+      if (!lead) return toast("No contact card found for " + business);
+      const hash = "#/lead/" + lead.id;
+      if (window.parent !== window) window.parent.location.hash = hash; else location.href = "/" + hash;
+    } catch (e) { toast("Couldn't open the contact: " + (e.message || e)); }
+    finally { opening = false; }
+  }
+  document.addEventListener("click", (e) => {
+    const n = e.target.closest("[data-contact]");
+    if (n) return void openContact(n.dataset.contact, n.dataset.owner);
+    const card = e.target.closest("[data-design]");
+    if (!card || e.target.closest("a, button, select, input, textarea, label") || String(window.getSelection())) return;
+    const d = designs.find((x) => x.id === card.dataset.design); if (d) openContact(d.business, d.owner);
+  });
+
   // ---------- rendering ----------
   const isPaying = (d) => d.status === "paid" || d.status === "live";
 
@@ -112,10 +143,10 @@
     }
     $("designs").innerHTML = list.map((d) => {
       const p = PKG[d.pkg], img = signed[d.thumb], prev = safeUrl(d.preview), live = safeUrl(d.live);
-      return `<article class="card">
+      return `<article class="card opens" data-design="${esc(d.id)}">
         <div class="thumb">${img ? `<img src="${esc(img)}" alt="Homepage of ${esc(d.business)}" loading="lazy">` : `<span class="ph">${esc((d.business || "?").slice(0, 1))}</span>`}</div>
         <div class="cbody">
-          <div class="ctitle"><div><h3>${esc(d.business)}</h3><p>${esc(d.owner || "No contact yet")}</p></div><span class="pill s-${esc(d.status)}">${esc(SLABEL[d.status] || d.status)}</span></div>
+          <div class="ctitle"><div><h3>${nameLink(d.business, d.owner)}</h3><p>${esc(d.owner || "No contact yet")}</p></div><span class="pill s-${esc(d.status)}">${esc(SLABEL[d.status] || d.status)}</span></div>
           <dl class="meta">
             <dt>Package</dt><dd>${esc(p ? p[1] : "Not set")}</dd>
             <dt>Price</dt><dd>${d.upfront != null ? money(d.upfront) + " up front" : "Not set"}${Number(d.monthly) > 0 ? " · " + money(d.monthly) + "/mo" : ""}</dd>
@@ -125,6 +156,7 @@
           ${d.notes ? `<p class="note">${esc(d.notes)}</p>` : ""}
           <div class="row">
             <select aria-label="Change status for ${esc(d.business)}" data-status="${esc(d.id)}">${STATUSES.map(([k, l]) => `<option value="${k}" ${k === d.status ? "selected" : ""}>${l}</option>`).join("")}</select>
+            <button type="button" data-contact="${esc(d.business)}" data-owner="${esc(d.owner || "")}">Contact card</button>
             <button type="button" data-edit="${esc(d.id)}">Edit</button>
             <button type="button" class="ghost danger" data-ddel="${esc(d.id)}">Remove</button>
           </div>
@@ -137,7 +169,7 @@
       .sort((a, b) => Number(b.monthly || 0) - Number(a.monthly || 0));
     $("moneyRows").innerHTML = rows.length ? rows.map((d) => {
       const live = safeUrl(d.live);
-      return `<tr><td>${esc(d.business)}</td><td>${esc(PKG[d.pkg] ? PKG[d.pkg][1] : "Not set")}</td>
+      return `<tr><td>${nameLink(d.business, d.owner)}</td><td>${esc(PKG[d.pkg] ? PKG[d.pkg][1] : "Not set")}</td>
         <td><span class="pill s-${esc(d.status)}">${esc(SLABEL[d.status])}</span></td>
         <td>${live ? `<a href="${esc(live)}" target="_blank" rel="noopener">${esc(host(live))}</a>` : "—"}</td>
         <td class="num">${d.upfront != null ? money(d.upfront) : "—"}</td>
@@ -158,7 +190,7 @@
     const lbl = { queued: "Queued", build_requested: "Build requested", in_progress: "Dex is building it", build_failed: "Build didn't finish", done: "Done" };
     const pill = { done: "s-live", in_progress: "s-approved", build_requested: "s-approved", build_failed: "s-failed" };
     $("reqs").innerHTML = list.map((r) => `<div class="req ${esc(r.status)}">
-      <div class="ctitle"><div><h3>${esc(r.business)}</h3><p class="note">${esc([r.industry, r.contact, r.phone, r.email].filter(Boolean).join(" · "))}</p></div><span class="pill ${pill[r.status] || "s-building"}">${lbl[r.status] || "Queued"}</span></div>
+      <div class="ctitle"><div><h3>${nameLink(r.business, r.contact)}</h3><p class="note">${esc([r.industry, r.contact, r.phone, r.email].filter(Boolean).join(" · "))}</p></div><span class="pill ${pill[r.status] || "s-building"}">${lbl[r.status] || "Queued"}</span></div>
       ${r.style ? `<p style="white-space:pre-line">${esc(r.style)}</p>` : ""}
       ${r.links ? `<p class="note">Links: ${esc(r.links)}</p>` : ""}
       ${(r.photos || []).length ? `<div class="photos">${r.photos.map((p) => signed[p] ? `<img src="${esc(signed[p])}" alt="Reference photo for ${esc(r.business)}" loading="lazy">` : "").join("")}</div>` : ""}

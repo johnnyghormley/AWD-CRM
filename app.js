@@ -1371,7 +1371,8 @@
   }
   // Payment tracking (2026-12-29, Johnathon): every payment link sent is already logged as "Payment link copied / opened ...: <package>, <price>".
   // "Mark paid" adds a kind "Payment" entry ("Paid: <package>, <price>"), Undo adds "Not paid: ...". The latest one counts.
-  // The amount always comes from the link that was sent, so a $100 one-time link is recorded as $100 and no monthly.
+  // The amount comes from the link that was sent, so a $100 one-time link is recorded as $100 and no monthly.
+  // If the client paid a different amount, the price written in the "Paid: ..." entry wins (2026-12-31).
   // Returns one row per package sent, newest first: { label, detail, sentAt, how, paidAt, by, upfront, monthly }.
   function paymentsOf(acts) {
     const rows = new Map();
@@ -1380,17 +1381,20 @@
       const cut = p ? p.label.length : s.indexOf(", ");
       return cut < 0 ? [s, ""] : [s.slice(0, cut), s.slice(cut + 2)];
     };
+    const amounts = (detail) => {
+      const up = /\$([\d,.]*\d)/.exec(detail), mo = /\$([\d,.]*\d)\/mo/.exec(detail), num = (m) => (m ? Number(m[1].replace(/,/g, "")) : 0);
+      return { upfront: /^\$[\d,.]+\/mo/.test(detail) ? 0 : num(up), monthly: num(mo) };
+    };
     [...(acts || [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).forEach((a) => {
       const sent = /^Payment link (copied|opened in Gmail to send|opened in a text to send): (.+)/.exec(a.note || "");
       const mark = a.kind === "Payment" ? /^(Paid|Not paid): (.+)/.exec(a.note || "") : null;
       if (sent) {
         const [label, detail] = read(sent[2]), old = rows.get(label);
         if (old && old.paidAt) return; // copying a link again after it was paid doesn't make it unpaid
-        const up = /\$([\d,.]*\d)/.exec(detail), mo = /\$([\d,.]*\d)\/mo/.exec(detail), num = (m) => (m ? Number(m[1].replace(/,/g, "")) : 0);
-        rows.set(label, { label, detail, sentAt: a.created_at, how: sent[1] === "copied" ? "copied" : /Gmail/.test(sent[1]) ? "email" : "text", paidAt: null, by: "", upfront: /^\$[\d,.]+\/mo/.test(detail) ? 0 : num(up), monthly: num(mo) });
+        rows.set(label, { label, detail, sentAt: a.created_at, how: sent[1] === "copied" ? "copied" : /Gmail/.test(sent[1]) ? "email" : "text", paidAt: null, by: "", ...amounts(detail) });
       } else if (mark) {
-        const row = rows.get(read(mark[2])[0]);
-        if (row) { row.paidAt = mark[1] === "Paid" ? a.created_at : null; row.by = row.paidAt ? byWho(a) : ""; }
+        const [label, detail] = read(mark[2]), row = rows.get(label);
+        if (row) { Object.assign(row, amounts(mark[1] === "Paid" && detail.includes("$") ? detail : row.detail)); row.paidAt = mark[1] === "Paid" ? a.created_at : null; row.by = row.paidAt ? byWho(a) : ""; }
       }
     });
     return [...rows.values()].sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));

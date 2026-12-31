@@ -204,3 +204,10 @@ header.top .row a.btn { background: transparent; color: var(--on-brand); border-
 @media (prefers-reduced-motion: reduce) { .ai-panel * { animation: none !important; } }
 #dex-scene .dx-label { place-content: end center; gap: 0; padding-bottom: 2px; }
 #dex-scene .dx-label b { font-size: 22px; line-height: 1; }
+
+/* Clicking a design opens the contact card (2026-12-31) */
+.card.opens { cursor: pointer; }
+.card.opens:hover { border-color: var(--muted); }
+.namelink { all: unset; cursor: pointer; overflow-wrap: anywhere; }
+.namelink:hover { text-decoration: underline; }
+.namelink:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
