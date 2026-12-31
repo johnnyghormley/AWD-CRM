@@ -1,7 +1,7 @@
 // Freelance tab (2026-12-31): Johnathon's contract work for individuals. Admins only (route + database rule in freelance.sql).
 window.AWDFreelance = (() => {
   const STATUS = ["Not started", "Working", "Waiting for payment", "Paid"];
-  const money = (n) => "$" + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const money = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number(n || 0) % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const day = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const now = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const missing = (e) => e && (e.code === "42P01" || e.code === "PGRST205");
