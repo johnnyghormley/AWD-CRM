@@ -66,6 +66,19 @@ window.AWD_PAYMENT_LINKS = [
     ]
   },
   {
+    "key": "new_website_199",
+    "label": "New Website $199 (no monthly)",
+    "detail": "$199 one time (web address setup included), no monthly fee",
+    "url": "https://buy.stripe.com/cNibJ22NL0h71NTgrZcV20p",
+    "bank_url": "https://buy.stripe.com/4gM5kE8856Fv649ejRcV20q",
+    "fee_line": "Paying by card adds a 3% card processing fee ($5.97 today). Pay from your bank account and there's no fee.",
+    "monthly": false,
+    "lines": [
+      "$199 one time for your new website (web address setup included)",
+      "No monthly fee"
+    ]
+  },
+  {
     "key": "monthly_100",
     "label": "Monthly Plan $100/month",
     "detail": "$100/month, first month charged today, cancel anytime",
