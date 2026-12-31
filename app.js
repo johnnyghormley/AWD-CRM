@@ -552,7 +552,7 @@
   // ---------- roles (2026-11-08): admin (Johnathon) vs employee ----------
   // Employees can't see Campaigns-Email, Campaigns-Text, Designs, Deals, Pipeline or Team. The database blocks those tables for them too (roles.sql).
   // (Campaigns-Dad was removed 2026-11-20; Campaigns-Me was renamed Campaigns-Email the same day.)
-  const ADMIN_ROUTE = /^\/(campaigns(-me|-email|-text)?(\/|$)|outreach(\/|$)|designs$|deals(\/|$)|pipeline$|team$|analytics$|texts$)/;
+  const ADMIN_ROUTE = /^\/(campaigns(-me|-email|-text)?(\/|$)|outreach(\/|$)|designs$|freelance$|deals(\/|$)|pipeline$|team$|analytics$|texts$)/;
   let role = null, roleFor = null;
   async function loadRole(s) {
     if (roleFor === s.user.id && role) return role;
@@ -2636,6 +2636,7 @@ ${links()}`;
       else if (h === "/pipeline") await pipelineView();
       else if (h === "/analytics") await window.AWDAnalytics.view({ sb, app, esc, toast, fail });
       else if (h === "/deals" || h.startsWith("/deals/new/")) await dealsView(h.startsWith("/deals/new/") ? h.slice(11) : null);
+      else if (h === "/freelance") await window.AWDFreelance.view({ sb, app, esc, toast, fail });
       else if (h === "/tasks") await tasksView();
       else if (h.startsWith("/outreach")) await outreachView(h);
       else if (h === "/designs") designsView();
