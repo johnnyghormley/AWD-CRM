@@ -1,4 +1,18 @@
 {
+ "plink_1UsrGJLOt5pmg50K6TbUU9Zg": {
+  "key": "websites_512",
+  "label": "Websites $512 + $99/month",
+  "detail": "$512 today, then $99/month starting next month",
+  "upfront": 512,
+  "monthly": 99
+ },
+ "plink_1UsrGHLOt5pmg50KzHJJ2pZj": {
+  "key": "websites_512",
+  "label": "Websites $512 + $99/month",
+  "detail": "$512 today, then $99/month starting next month",
+  "upfront": 512,
+  "monthly": 99
+ },
  "plink_1Usoi6LOt5pmg50KpI34SIiN": {
   "key": "new_website_199",
   "label": "New Website $199 (no monthly)",

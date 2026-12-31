@@ -79,6 +79,19 @@ window.AWD_PAYMENT_LINKS = [
     ]
   },
   {
+    "key": "websites_512",
+    "label": "Websites $512 + $99/month",
+    "detail": "$512 today, then $99/month starting next month",
+    "url": "https://buy.stripe.com/cNi14ofAx1lbfEJgrZcV20r",
+    "bank_url": "https://buy.stripe.com/aFa9AU9c90h7botcbJcV20s",
+    "fee_line": "Paying by card adds a 3% card processing fee ($15.36 today, $2.97/month). Pay from your bank account and there's no fee.",
+    "monthly": true,
+    "lines": [
+      "$512 today for your websites",
+      "$99/month starting next month for hosting, updates and support"
+    ]
+  },
+  {
     "key": "monthly_100",
     "label": "Monthly Plan $100/month",
     "detail": "$100/month, first month charged today, cancel anytime",
