@@ -941,7 +941,11 @@
     if (b) { b.textContent = count || ""; b.classList.toggle("hot", !!count); }
   }
 
+  // People who messaged us first on social media or Yelp (Iris, 2027-01-02): show where, with a link to answer them there.
+  const isSocial = (q) => /^(Facebook|Instagram|LinkedIn|Yelp|Google) (message|comment|review)$/.test(q.source || "");
+
   function inquiryRow(q) {
+    const chat = isSocial(q) ? ((q.message || "").match(/Reply here: (https:\/\/[^\s"'<>|]+)/) || [])[1] : "";
     const site = usable(q.website) ? (/^https?:/i.test(q.website) ? q.website : "https://" + q.website) : "";
     // Text/email replies sorted by Ray (2026-11-22) are already leads: open the lead and mark handled, never add a duplicate.
     const btns = q.status === "Warm"
@@ -956,7 +960,7 @@
         <span class="trow-name">${esc(q.business)}</span>
         <span class="trow-contact">${esc(q.name)}${usable(q.trade) ? " · " + esc(q.trade) : ""}</span>
         <span class="muted small">${fmtTime(q.created_at)}${usable(q.email) ? ` · <a href="mailto:${esc(q.email)}">${esc(q.email)}</a>` : ""}${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">${esc(q.website)}</a>` : " · No website"}</span>
-        ${/^(Text|Email|Instagram|Facebook|Note) reply$/.test(q.source || "") ? `<span class="muted small">From: <b>${esc(q.source === "Note reply" ? "DM reply" : q.source)}</b> to our cold ${({ "Text reply": "text", "Email reply": "email" })[q.source] || "DM"}</span>` : usable(q.source) ? `<span class="muted small">Heard about us: <b>${esc(q.source)}</b></span>` : ""}
+        ${/^(Text|Email|Instagram|Facebook|Note) reply$/.test(q.source || "") ? `<span class="muted small">From: <b>${esc(q.source === "Note reply" ? "DM reply" : q.source)}</b> to our cold ${({ "Text reply": "text", "Email reply": "email" })[q.source] || "DM"}</span>` : isSocial(q) ? `<span class="muted small">Reached out by: <b>${esc(q.source)}</b>${chat ? ` · <a href="${esc(chat)}" target="_blank" rel="noopener">Open the conversation</a>` : ""}</span>` : usable(q.source) ? `<span class="muted small">Heard about us: <b>${esc(q.source)}</b></span>` : ""}
         ${usable(q.message) ? `<span class="inq-msg">“${esc(q.message)}”</span>` : ""}
       </div>
       <div class="trow-extra">${btns}</div>
@@ -971,7 +975,7 @@
     const fresh = qs.filter((q) => q.status === "New"), warm = qs.filter((q) => q.status === "Warm"), done = qs.filter((q) => q.status !== "New" && q.status !== "Warm");
     app.innerHTML = `
       <h2 class="h">Inquired <span class="muted">(${fresh.length})</span></h2>
-      <p class="muted small tab-hint">Requests sent from the "Get your free design" form on the AWD website. Call them, then Add to leads to work them like any other lead.</p>
+      <p class="muted small tab-hint">Requests from the AWD website form, plus people who messaged us on Facebook, Instagram, LinkedIn or Yelp. Call them, then Add to leads to work them like any other lead.</p>
       <div class="tlist">${fresh.map(inquiryRow).join("") || `<p class="muted pad">No new inquiries yet.</p>`}</div>
       <h2 class="h">Warm leads <span class="muted">(${warm.length})</span></h2>
       <p class="muted small tab-hint">Said they'd like to see it, but never gave a time or gave a vague answer ("I don't have time"). They are NOT waiting for a call: no design is built until they book a time. Check back later, don't push.</p>
@@ -986,11 +990,11 @@
         business_name: q.business, owner_name: q.name, owner_phone: q.phone, owner_phone_type: "Direct",
         owner_email: q.email || null, owner_email_status: q.email ? "Verified" : null, trade: q.trade || null,
         website: hasSite ? q.website : null, list: hasSite ? "B" : "A", website_status: hasSite ? null : "None",
-        lead_status: "Qualified", call_status: "New", sources: "Website inquiry form " + q.created_at.slice(0, 10) + (q.source ? " (heard about us: " + q.source + ")" : "")
+        lead_status: "Qualified", call_status: "New", sources: (isSocial(q) ? "Reached out by " + q.source + " " : "Website inquiry form ") + q.created_at.slice(0, 10) + (q.source && !isSocial(q) ? " (heard about us: " + q.source + ")" : "")
       };
       const { data, error: e1 } = await sb.from("leads").insert(lead).select("id").single();
       if (e1) { b.disabled = false; return fail(e1); }
-      await sb.from("activities").insert({ lead_id: data.id, kind: "Note", note: `Inquired through the website form on ${fmtTime(q.created_at)}.${q.source ? "\nHeard about us: " + q.source : ""}${q.message ? "\nMessage: " + q.message : ""}` });
+      await sb.from("activities").insert({ lead_id: data.id, kind: "Note", note: `${isSocial(q) ? "Reached out by " + q.source + ", added" : "Inquired through the website form on"} ${fmtTime(q.created_at)}.${q.source && !isSocial(q) ? "\nHeard about us: " + q.source : ""}${q.message ? "\nMessage: " + q.message : ""}` });
       const { error: e2 } = await sb.from("inquiries").update({ status: "Added to leads", lead_id: data.id }).eq("id", q.id);
       if (e2) return fail(e2);
       toast(`${q.business} added to leads`); location.hash = "#/lead/" + data.id;
